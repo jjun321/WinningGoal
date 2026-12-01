@@ -1,6 +1,7 @@
 package Server;
 
 import Server.GameServer.GameRoomSession;
+import Protocol.Protocol;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -10,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Vector;
 
-// 개별 클라이언트와의 소켓 통신을 전담하는 스레드 클래스
+// 개별 클라이언트와의 소켓 통신을 전담
 class ClientHandler extends Thread {
     private Socket socket;
     private DataInputStream dis;
@@ -61,20 +62,32 @@ class ClientHandler extends Thread {
                 String line = dis.readUTF();
                 System.out.println("from client: " + line);
 
-                if (line.startsWith("LOGIN ")) {
-                    // 로그인 처리 (형식: LOGIN 닉네임)
-                    String inputName = line.substring(6).trim();
-                    if (!inputName.isEmpty()) nickname = inputName;
-                    System.out.println("[SYS] " + nickname + " 님이 로그인했습니다.");
-                    send("CHAT|시스템|" + nickname + " 환영합니다!");
+                String[] packet = line.split("\\|", 2);
+                String command = packet[0];
+                String data = packet.length > 1 ? packet[1] : "";
 
-                } else if (line.equals("REQUEST_ROOM_LIST")) {
+                if (command.equals(Protocol.LOGIN)) {
+                    // 로그인 처리 (형식: LOGIN 닉네임)
+                    String inputName = data.trim();
+                    if (inputName.isEmpty()) {
+                        sendError("닉네임을 입력해 주세요.");
+                        continue;
+                    }
+                    nickname = inputName;
+                    System.out.println("[SYS] " + nickname + " 님이 로그인했습니다.");
+                    send(Protocol.CHAT + "|시스템|" + nickname + " 환영합니다!");
+
+                } else if (command.equals(Protocol.ROOM_LIST_REQUEST)) {
                     // 로비 방 목록 갱신 요청 처리
                     send(GameServer.getRoomListString());
 
-                } else if (line.startsWith("CREATE_ROOM ")) {
+                } else if (command.equals(Protocol.CREATE)) {
                     // 새 게임 방 생성 요청 처리 (형식: CREATE_ROOM 방이름)
-                    String roomName = line.substring(12).trim();
+                    if (currentRoom != null) {
+                        sendError("현재 방에서 나간 뒤 새 방을 만들어 주세요.");
+                        continue;
+                    }
+                    String roomName = data.trim();
                     if (roomName.isEmpty()) roomName = nickname + "의 방";
 
                     // 고유 방 번호 발급 후 새 방 세션을 생성하여 서버 방 목록에 등록 및 방장 입장 처리
@@ -83,29 +96,31 @@ class ClientHandler extends Thread {
                     GameServer.rooms.put(roomId, newRoom);
                     this.currentRoom = newRoom;
 
-                    send("CREATE_SUCCESS|" + roomId + "|" + roomName);
+                    send(Protocol.CREATE_SUCCESS + "|" + roomId + "|" + roomName);
                     newRoom.broadcastRoomState();
 
-                } else if (line.startsWith("JOIN_ROOM ")) {
+                } else if (command.equals(Protocol.JOIN)) {
                     // 기존 게임 방 입장 요청 처리 (형식: JOIN_ROOM 방ID)
-                    String targetId = line.substring(10).trim();
+                    String targetId = data.trim();
                     GameRoomSession targetRoom = GameServer.rooms.get(targetId);
 
                     // 방 존재 여부, 정원 초과(최대 2명), 게임 진행 중 여부 검증
                     if (targetRoom == null) {
-                        send("JOIN_FAIL|존재하지 않는 방입니다.");
+                        send(Protocol.JOIN_FAIL + "|존재하지 않는 방입니다.");
                     } else if (targetRoom.isFull()) {
-                        send("JOIN_FAIL|인원이 가득 찼습니다.");
+                        send(Protocol.JOIN_FAIL + "|인원이 가득 찼습니다.");
                     } else if (targetRoom.inGame) {
-                        send("JOIN_FAIL|이미 게임이 진행 중인 방입니다.");
+                        send(Protocol.JOIN_FAIL + "|이미 게임이 진행 중인 방입니다.");
+                    } else if (currentRoom != null) {
+                        send(Protocol.JOIN_FAIL + "|현재 입장한 방에서 먼저 나가 주세요.");
                     } else {
                         targetRoom.addPlayer(this);
                         this.currentRoom = targetRoom;
-                        send("JOIN_SUCCESS|" + targetId + "|" + targetRoom.roomName);
+                        send(Protocol.JOIN_SUCCESS + "|" + targetId + "|" + targetRoom.roomName);
                         targetRoom.broadcastRoomState();
                     }
 
-                } else if (line.equals("LEAVE_ROOM")) {
+                } else if (command.equals(Protocol.LEAVE)) {
                     // 대기실 퇴장 요청 처리
                     if (currentRoom != null) {
                         currentRoom.removePlayer(this);
@@ -122,9 +137,9 @@ class ClientHandler extends Thread {
                 } else if (line.startsWith("READY ")) {
                     // 대기실 준비 상태 및 선택 순서 변경 (형식: READY 준비여부|선택순서)
                     if (currentRoom != null) {
-                        String data = line.substring(6).trim();
-                        if (data.contains("|")) {
-                            String[] parts = data.split("\\|", 2);
+                        String readyData = line.substring(6).trim();
+                        if (readyData.contains("|")) {
+                            String[] parts = readyData.split("\\|", 2);
                             boolean ready = Boolean.parseBoolean(parts[0].trim());
                             String order = parts[1].trim();
                             currentRoom.setReady(this, ready, order);
@@ -138,13 +153,17 @@ class ClientHandler extends Thread {
                         currentRoom.submitChoice(this, choice);
                     }
 
-                } else if (line.startsWith("CHAT ")) {
+                } else if (command.equals(Protocol.CHAT)) {
                     // 같은 방에 있는 플레이어끼리 채팅 메시지 전송 (형식: CHAT 채팅내용)
-                    String text = line.substring(5);
+                    String text = data;
+                    if (text.trim().isEmpty()) {
+                        sendError("채팅 내용을 입력해 주세요.");
+                        continue;
+                    }
                     if (currentRoom != null) {
                         currentRoom.broadcastChat(nickname, text);
                     } else if (!text.trim().isEmpty()) {
-                        broadcast("CHAT|" + nickname + "|" + text);
+                        broadcast(Protocol.CHAT + "|" + nickname + "|" + text);
                     }
 
                 } else if (line.equals("QUIT")) {
@@ -152,8 +171,8 @@ class ClientHandler extends Thread {
                     break;
 
                 } else {
-                    // 정의되지 않은 일반 문자열은 전체 시스템 메시지로 브로드캐스트
-                    broadcast("[SYS] " + nickname + ": " + line);
+                    // 알 수 없는 명령에 오류 응답
+                    sendError("알 수 없는 명령입니다: " + command);
                 }
             }
         } catch (IOException e) {
@@ -167,5 +186,10 @@ class ClientHandler extends Thread {
             try { socket.close(); } catch (IOException ignored) {}
             clients.remove(this);
         }
+    }
+
+    // 오류 응답을 ERROR|메시지 형식으로 전송
+    private void sendError(String message) {
+        send(Protocol.ERROR + "|" + message);
     }
 }
