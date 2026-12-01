@@ -14,13 +14,14 @@ public class GameFieldRoom extends JFrame {
 
     // 상단 배너
     private JLabel topBannerLabel;
+    private JLabel roundScoreLabel;
 
     // 좌측 플레이어 카드
     private JPanel p1Card, p2Card;
     private JLabel p1RoleLabel, p2RoleLabel;
 
     // 중앙 경기장 UI
-    private JLabel roundScoreLabel;
+    private JPanel fieldPanel;
 
     // 우측 채팅 UI
     private JTextArea chatArea;
@@ -52,20 +53,21 @@ public class GameFieldRoom extends JFrame {
         rootPanel.setBorder(BorderFactory.createEmptyBorder(15, 20, 20, 20));
 
         // 경기 상태나타내는 헤더 바
-        JPanel topBar = new JPanel(new GridBagLayout());
+        JPanel topBar = new JPanel(new BorderLayout());
         topBar.setBackground(new Color(165, 195, 232));
         topBar.setPreferredSize(new Dimension(1160, 50));
 
-        topBannerLabel = new JLabel("제한시간:");
+        topBannerLabel = new JLabel("제한시간:   ", SwingConstants.RIGHT);
         topBannerLabel.setFont(new Font("맑은 고딕", Font.BOLD, 20));
         topBannerLabel.setForeground(new Color(20, 25, 35));
-        topBar.add(topBannerLabel);
-        rootPanel.add(topBar, BorderLayout.NORTH);
+        topBar.add(topBannerLabel, BorderLayout.EAST);
 
         // 상단 라운드 및 스코어
         roundScoreLabel = new JLabel("ROUND 1 / 5   SCORE 0 : 0", SwingConstants.CENTER);
         roundScoreLabel.setFont(new Font("Dialog", Font.BOLD, 22));
         roundScoreLabel.setForeground(new Color(20, 25, 20));
+        topBar.add(roundScoreLabel, BorderLayout.CENTER);
+        rootPanel.add(topBar, BorderLayout.NORTH);
 
         // 좌측 플레이어 정보 패널 (닉네임/현재 역할)
         JPanel leftPanel = new JPanel();
@@ -94,11 +96,12 @@ public class GameFieldRoom extends JFrame {
 
         // 중앙 경기장 패널
         JPanel fieldPanel = new JPanel(new BorderLayout(10, 10));
-        fieldPanel.setBackground(new Color(62, 117, 68)); // 잔디색
+        fieldPanel.setBackground(new Color(62, 117, 68)); // 경기장색
         fieldPanel.setBorder(BorderFactory.createCompoundBorder(
                 new LineBorder(new Color(110, 160, 115), 2, true),
                 BorderFactory.createEmptyBorder(15, 25, 20, 25)
         ));
+        rootPanel.add(fieldPanel, BorderLayout.CENTER);
 
         // 골대, 골키퍼, 축구공, 공격수 위치
 
@@ -189,7 +192,8 @@ public class GameFieldRoom extends JFrame {
     private void sendChatMessage() {
         String text = chatInput.getText().trim();
         if (!text.isEmpty()) {
-            networkSender.accept("CHAT|" + roomId + "|" + userName + "|" + text);
+            // GameServer의 ClientHandler가 처리하는 방 채팅 명령 형식
+            networkSender.accept("CHAT " + text);
             chatInput.setText("");
         }
     }

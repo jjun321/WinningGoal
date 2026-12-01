@@ -66,6 +66,7 @@ class ClientHandler extends Thread {
                     String inputName = line.substring(6).trim();
                     if (!inputName.isEmpty()) nickname = inputName;
                     System.out.println("[SYS] " + nickname + " 님이 로그인했습니다.");
+                    send("CHAT|시스템|" + nickname + " 환영합니다!");
 
                 } else if (line.equals("REQUEST_ROOM_LIST")) {
                     // 로비 방 목록 갱신 요청 처리
@@ -139,9 +140,11 @@ class ClientHandler extends Thread {
 
                 } else if (line.startsWith("CHAT ")) {
                     // 같은 방에 있는 플레이어끼리 채팅 메시지 전송 (형식: CHAT 채팅내용)
+                    String text = line.substring(5);
                     if (currentRoom != null) {
-                        String text = line.substring(5);
                         currentRoom.broadcastChat(nickname, text);
+                    } else if (!text.trim().isEmpty()) {
+                        broadcast("CHAT|" + nickname + "|" + text);
                     }
 
                 } else if (line.equals("QUIT")) {

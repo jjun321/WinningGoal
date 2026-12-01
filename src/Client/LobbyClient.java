@@ -19,6 +19,9 @@ public class LobbyClient extends JFrame {
     private int portNumber;
     private Thread receiveThread = null;
     private GameRoom gameRoom = null;
+    private JTextArea lobbyChatArea;
+    private JTextField lobbyChatInput;
+    private JPanel lobbyChatPanel;
 
     // 단독 실행 테스트용 main 메서드
     public static void main(String[] args) {
@@ -31,7 +34,7 @@ public class LobbyClient extends JFrame {
         this.portNumber = portNumber;
 
         setTitle("로비 클라이언트 - " + userName);
-        setSize(1000, 720);
+        setSize(1360, 720);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -89,7 +92,15 @@ public class LobbyClient extends JFrame {
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, reason, "입장 실패", JOptionPane.WARNING_MESSAGE));
         } else {
             // 대기실(ROOM_STATE) 및 경기장(GAME_START, ROUND_START, CHAT 등) 패킷은 GameRoom으로 전달
-            if (gameRoom != null) {
+            if (msg.startsWith("CHAT|")) {
+                SwingUtilities.invokeLater(() -> {
+                    if (gameRoom != null) {
+                        gameRoom.handleServerMessage(msg);
+                    } else {
+                        handleLobbyChatMessage(msg);
+                    }
+                });
+            } else if (gameRoom != null) {
                 SwingUtilities.invokeLater(() -> gameRoom.handleServerMessage(msg));
             }
         }
@@ -133,7 +144,7 @@ public class LobbyClient extends JFrame {
     }
 
     private void sendUserID() {
-        send("LOGIN|" + userName);
+        send("LOGIN " + userName);
     }
 
     private synchronized void send(String msg) {
@@ -155,17 +166,72 @@ public class LobbyClient extends JFrame {
         roomListPanel.setOnRoomActionListener(new RoomListPanel.OnRoomActionListener() {
             @Override
             public void onCreateRoom(String roomName) {
-                send("CREATE_ROOM|" + roomName + "|" + userName);
+                send("CREATE_ROOM " + roomName);
             }
 
             @Override
             public void onJoinRoom(String roomId) {
-                send("JOIN_ROOM|" + roomId + "|" + userName);
+                send("JOIN_ROOM " + roomId);
             }
         });
 
-        add(roomListPanel);
+        JPanel content = new JPanel(new GridLayout(1, 2, 12, 0));
+        content.setBackground(new Color(24, 27, 34));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.add(roomListPanel);
+        content.add(createLobbyChatPanel());
+        add(content);
         setVisible(true);
+    }
+
+    private JPanel createLobbyChatPanel() {
+        lobbyChatPanel = new JPanel(new BorderLayout(8, 8));
+        lobbyChatPanel.setBackground(new Color(35, 41, 52));
+        lobbyChatPanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+
+        JLabel title = new JLabel("대기실 채팅");
+        title.setFont(new Font("Dialog", Font.BOLD, 18));
+        title.setForeground(new Color(155, 190, 230));
+
+        lobbyChatArea = new JTextArea();
+        lobbyChatArea.setEditable(false);
+        lobbyChatArea.setLineWrap(true);
+        lobbyChatArea.setBackground(new Color(45, 52, 64));
+        lobbyChatArea.setForeground(Color.WHITE);
+        lobbyChatArea.setFont(new Font("Dialog", Font.PLAIN, 14));
+
+        lobbyChatInput = new JTextField();
+        JButton sendButton = new JButton("전송");
+        sendButton.setBackground(new Color(79, 151, 222));
+        sendButton.setForeground(Color.WHITE);
+        sendButton.setFocusPainted(false);
+        sendButton.addActionListener(e -> sendLobbyChatMessage());
+        lobbyChatInput.addActionListener(e -> sendLobbyChatMessage());
+
+        JPanel input = new JPanel(new BorderLayout(5, 5));
+        input.setOpaque(false);
+        input.add(lobbyChatInput, BorderLayout.CENTER);
+        input.add(sendButton, BorderLayout.EAST);
+        lobbyChatPanel.add(title, BorderLayout.NORTH);
+        lobbyChatPanel.add(new JScrollPane(lobbyChatArea), BorderLayout.CENTER);
+        lobbyChatPanel.add(input, BorderLayout.SOUTH);
+        return lobbyChatPanel;
+    }
+
+    private void sendLobbyChatMessage() {
+        String message = lobbyChatInput.getText().trim();
+        if (!message.isEmpty()) {
+            send("CHAT " + message);
+            lobbyChatInput.setText("");
+        }
+    }
+
+    private void handleLobbyChatMessage(String message) {
+        String[] parts = message.split("\\|", 3);
+        if (parts.length == 3 && parts[0].equals("CHAT")) {
+            lobbyChatArea.append("[" + parts[1] + "] " + parts[2] + "\n");
+            lobbyChatArea.setCaretPosition(lobbyChatArea.getDocument().getLength());
+        }
     }
 
     // RoomListPanel
@@ -191,11 +257,11 @@ public class LobbyClient extends JFrame {
 
         public RoomListPanel() {
             setLayout(new BorderLayout());
-            setBackground(new Color(224, 245, 255));
+            setBackground(new Color(24, 27, 34));
 
             JLabel title = new JLabel("방 목록", SwingConstants.CENTER);
             title.setFont(new Font("Dialog", Font.BOLD, 40));
-            title.setForeground(new Color(80, 190, 255));
+            title.setForeground(new Color(155, 190, 230));
             title.setBorder(BorderFactory.createEmptyBorder(20, 20, 10, 20));
             add(title, BorderLayout.NORTH);
 
@@ -213,6 +279,10 @@ public class LobbyClient extends JFrame {
             roomTable = new JTable(tableModel);
             roomTable.setFont(new Font("Dialog", Font.PLAIN, 16));
             roomTable.setRowHeight(40);
+            roomTable.setBackground(new Color(45, 52, 64));
+            roomTable.setForeground(Color.WHITE);
+            roomTable.setSelectionBackground(new Color(79, 151, 222));
+            roomTable.setSelectionForeground(Color.WHITE);
             roomTable.getTableHeader().setFont(new Font("Dialog", Font.BOLD, 18));
             roomTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
@@ -227,17 +297,17 @@ public class LobbyClient extends JFrame {
             bottomPanel.setBorder(BorderFactory.createEmptyBorder(10, 20, 20, 20));
 
             createRoomButton.setPreferredSize(new Dimension(150, 50));
-            createRoomButton.setBackground(new Color(49, 119, 196));
+            createRoomButton.setBackground(new Color(79, 151, 222));
             createRoomButton.setForeground(Color.WHITE);
             createRoomButton.setFont(new Font("Dialog", Font.BOLD, 16));
 
             joinRoomButton.setPreferredSize(new Dimension(150, 50));
-            joinRoomButton.setBackground(new Color(255, 255, 255));
-            joinRoomButton.setForeground(Color.BLACK);
+            joinRoomButton.setBackground(new Color(79, 151, 222));
+            joinRoomButton.setForeground(Color.WHITE);
             joinRoomButton.setFont(new Font("Dialog", Font.BOLD, 16));
 
             refreshButton.setPreferredSize(new Dimension(120, 50));
-            refreshButton.setBackground(new Color(0, 0, 0));
+            refreshButton.setBackground(new Color(79, 151, 222));
             refreshButton.setForeground(Color.WHITE);
             refreshButton.setFont(new Font("Dialog", Font.BOLD, 16));
 

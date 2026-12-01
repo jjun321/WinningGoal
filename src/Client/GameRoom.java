@@ -144,7 +144,7 @@ public class GameRoom extends JFrame {
 
         readyBtn.addActionListener(e -> toggleReady());
         exitBtn.addActionListener(e -> {
-            networkSender.accept("LEAVE_ROOM|" + roomId + "|" + userName);
+            networkSender.accept("LEAVE_ROOM");
             onExitCallback.run();
         });
 
@@ -202,7 +202,7 @@ public class GameRoom extends JFrame {
         this.selectedOrder = order;
         styleOrderButton(firstOrderBtn, order.equals("선공"));
         styleOrderButton(secondOrderBtn, order.equals("후공"));
-        networkSender.accept("SELECT_ORDER|" + roomId + "|" + userName + "|" + order);
+        networkSender.accept("SELECT_ORDER " + order);
     }
 
     private void toggleReady() {
@@ -212,7 +212,7 @@ public class GameRoom extends JFrame {
         firstOrderBtn.setEnabled(!isReady);
         secondOrderBtn.setEnabled(!isReady);
 
-        networkSender.accept("READY|" + roomId + "|" + userName + "|" + isReady + "|" + selectedOrder);
+        networkSender.accept("READY " + isReady + "|" + selectedOrder);
     }
 
     // GameRoom -> GameFieldRoom 전환
