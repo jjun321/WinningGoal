@@ -1,5 +1,8 @@
 package Client;
 
+import InGame.ScoreBoardPanel;
+import InGame.PlayerCard;
+
 import javax.swing.*;
 import javax.swing.border.LineBorder;
 import java.awt.*;
@@ -15,18 +18,49 @@ public class GameFieldRoom extends JFrame {
     // 상단 배너
     private JLabel topBannerLabel;
     private JLabel roundScoreLabel;
+    private ScoreBoardPanel scoreBoardPanel;
+    private String currentAttacker;
 
     // 좌측 플레이어 카드
-    private JPanel p1Card, p2Card;
-    private JLabel p1RoleLabel, p2RoleLabel;
+    private PlayerCard p1Card, p2Card;
 
     // 중앙 경기장 UI
     private JPanel fieldPanel;
 
     // 우측 채팅 UI
-    private JTextArea chatArea;
-    private JTextField chatInput;
-    private JButton chatSendBtn;
+    private ChatPanel chatPanel;
+
+    // ScoreBoardPanel을 경기장 상단 배치
+    private JPanel TopScoreBar() {
+        JPanel topWrapper = new JPanel(new BorderLayout(12, 0));
+        topWrapper.setOpaque(false);
+        topWrapper.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
+
+        scoreBoardPanel = new ScoreBoardPanel(p1Name, p2Name);
+        topWrapper.add(scoreBoardPanel, BorderLayout.CENTER);
+        topWrapper.add(topBannerLabel, BorderLayout.EAST);
+        return topWrapper;
+    }
+
+    // ROUND_START 수신 시 현재 라운드의 공격자(키커) 정보 갱신하는 메서드
+    public void onRoundStart(int round, String attackerName, String defenderName) {
+        this.currentAttacker = attackerName;
+        // 카드 활성화 및 UI 전환
+    }
+
+    // ROUND_RESULT 수신 시 골/선방 여부에 맞춰 상단 동그라미와 점수를 갱신하는 메서드
+    public void onRoundResult(String attackerCard, String defenderCard, String result) {
+        boolean attackerIsTeamA = currentAttacker.equals(p1Name);
+
+        if (result.equals("GOAL")) {
+            // 골을 넣으면 공격 팀(키커)의 동그라미 채우기 + 점수 1점 증가
+            scoreBoardPanel.recordGoal(attackerIsTeamA);
+        } else if (result.equals("SAVED")) {
+            // 막으면 수비 팀(골키퍼)의 동그라미 채우기 + 점수 변동 없음
+            boolean defenderIsTeamA = !attackerIsTeamA;
+            scoreBoardPanel.recordSave(defenderIsTeamA);
+        }
+    }
 
     public GameFieldRoom(String roomId, String userName, String p1Name, String p2Name,
                          String firstAttacker, Consumer<String> networkSender, Runnable onGameEndCallback) {
@@ -52,21 +86,13 @@ public class GameFieldRoom extends JFrame {
         rootPanel.setBackground(new Color(24, 27, 32)); // 다크 테마 배경
         rootPanel.setBorder(BorderFactory.createEmptyBorder(15, 20, 20, 20));
 
-        // 경기 상태나타내는 헤더 바
-        JPanel topBar = new JPanel(new BorderLayout());
-        topBar.setBackground(new Color(165, 195, 232));
-        topBar.setPreferredSize(new Dimension(1160, 50));
-
+        // 경기 상태 및 점수판 헤더
         topBannerLabel = new JLabel("제한시간:   ", SwingConstants.RIGHT);
         topBannerLabel.setFont(new Font("맑은 고딕", Font.BOLD, 20));
         topBannerLabel.setForeground(new Color(20, 25, 35));
-        topBar.add(topBannerLabel, BorderLayout.EAST);
-
-        // 상단 라운드 및 스코어
-        roundScoreLabel = new JLabel("ROUND 1 / 5   SCORE 0 : 0", SwingConstants.CENTER);
-        roundScoreLabel.setFont(new Font("Dialog", Font.BOLD, 22));
-        roundScoreLabel.setForeground(new Color(20, 25, 20));
-        topBar.add(roundScoreLabel, BorderLayout.CENTER);
+        JPanel topBar = TopScoreBar();
+        topBar.setBackground(new Color(165, 195, 232));
+        topBar.setPreferredSize(new Dimension(1160, 70));
         rootPanel.add(topBar, BorderLayout.NORTH);
 
         // 좌측 플레이어 정보 패널 (닉네임/현재 역할)
@@ -75,8 +101,7 @@ public class GameFieldRoom extends JFrame {
         leftPanel.setLayout(new BoxLayout(leftPanel, BoxLayout.Y_AXIS));
         leftPanel.setPreferredSize(new Dimension(230, 580));
 
-        p1RoleLabel = new JLabel("[키커]", SwingConstants.CENTER);
-        p1Card = createFieldPlayerCard("PLAYER 1", p1Name, p1RoleLabel, true);
+        p1Card = new PlayerCard("PLAYER 1", p1Name, "[키커]", true);
 
         JLabel vsLabel = new JLabel("VS", SwingConstants.CENTER);
         vsLabel.setFont(new Font("Dialog", Font.BOLD, 26));
@@ -84,8 +109,7 @@ public class GameFieldRoom extends JFrame {
         vsLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
         vsLabel.setBorder(BorderFactory.createEmptyBorder(30, 0, 30, 0));
 
-        p2RoleLabel = new JLabel("[골키퍼]", SwingConstants.CENTER);
-        p2Card = createFieldPlayerCard("PLAYER 2", p2Name, p2RoleLabel, false);
+        p2Card = new PlayerCard("PLAYER 2", p2Name, "[골키퍼]", false);
 
         leftPanel.add(Box.createVerticalGlue());
         leftPanel.add(p1Card);
@@ -110,100 +134,20 @@ public class GameFieldRoom extends JFrame {
         // 하단 방향 선택 영역
 
         // 우측 채팅 패널
-        JPanel chatPanel = new JPanel(new BorderLayout(0, 10));
-        chatPanel.setBackground(new Color(18, 20, 24));
-        chatPanel.setPreferredSize(new Dimension(280, 580));
-        chatPanel.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(new Color(70, 75, 85), 1, true),
-                BorderFactory.createEmptyBorder(15, 12, 12, 12)
-        ));
-
-        chatArea = new JTextArea();
-        chatArea.setEditable(false);
-        chatArea.setLineWrap(true);
-        chatArea.setBackground(new Color(18, 20, 24));
-        chatArea.setForeground(new Color(220, 225, 235));
-        chatArea.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
-
-        JScrollPane chatScroll = new JScrollPane(chatArea);
-        chatScroll.setBorder(null);
-        chatPanel.add(chatScroll, BorderLayout.CENTER);
-
-        JPanel chatInputPanel = new JPanel(new BorderLayout(8, 0));
-        chatInputPanel.setOpaque(false);
-
-        chatInput = new JTextField();
-        chatInput.setBackground(new Color(30, 34, 42));
-        chatInput.setForeground(Color.WHITE);
-        chatInput.setCaretColor(Color.WHITE);
-        chatInput.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
-        chatInput.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(new Color(70, 75, 85), 1, true),
-                BorderFactory.createEmptyBorder(8, 10, 8, 10)
-        ));
-
-        chatSendBtn = new JButton("전송");
-        chatSendBtn.setBackground(new Color(95, 155, 220));
-        chatSendBtn.setForeground(new Color(20, 25, 35));
-        chatSendBtn.setFont(new Font("맑은 고딕", Font.BOLD, 14));
-        chatSendBtn.setFocusPainted(false);
-
-        chatInput.addActionListener(e -> sendChatMessage());
-        chatSendBtn.addActionListener(e -> sendChatMessage());
-
-        chatInputPanel.add(chatInput, BorderLayout.CENTER);
-        chatInputPanel.add(chatSendBtn, BorderLayout.EAST);
-        chatPanel.add(chatInputPanel, BorderLayout.SOUTH);
+        chatPanel = new ChatPanel(networkSender);
 
         rootPanel.add(chatPanel, BorderLayout.EAST);
         add(rootPanel);
     }
 
-    // 선수 정보 카드
-    private JPanel createFieldPlayerCard(String playerTitle, String name, JLabel roleLbl, boolean isBlueBorder) {
-        JPanel card = new JPanel(new GridLayout(3, 1, 0, 5));
-        card.setMaximumSize(new Dimension(220, 145));
-        card.setPreferredSize(new Dimension(220, 145));
-        card.setBackground(new Color(18, 20, 24));
-        card.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(isBlueBorder ? new Color(75, 145, 220) : new Color(75, 80, 90), 2, true),
-                BorderFactory.createEmptyBorder(15, 10, 15, 10)
-        ));
-
-        JLabel titleLbl = new JLabel(playerTitle, SwingConstants.CENTER);
-        titleLbl.setFont(new Font("Dialog", Font.BOLD, 17));
-        titleLbl.setForeground(new Color(220, 225, 235));
-
-        JLabel nameLbl = new JLabel(name, SwingConstants.CENTER);
-        nameLbl.setFont(new Font("맑은 고딕", Font.BOLD, 17));
-        nameLbl.setForeground(Color.WHITE);
-
-        roleLbl.setFont(new Font("맑은 고딕", Font.BOLD, 16));
-        roleLbl.setForeground(new Color(180, 190, 205));
-
-        card.add(titleLbl);
-        card.add(nameLbl);
-        card.add(roleLbl);
-        return card;
-    }
 
 
 
-    private void sendChatMessage() {
-        String text = chatInput.getText().trim();
-        if (!text.isEmpty()) {
-            // GameServer의 ClientHandler가 처리하는 방 채팅 명령 형식
-            networkSender.accept("CHAT " + text);
-            chatInput.setText("");
-        }
-    }
 
     public void appendChat(String msg) {
-        chatArea.append(msg + "\n");
-        chatArea.setCaretPosition(chatArea.getDocument().getLength());
+        chatPanel.appendChat(msg);
     }
 
-    // 서버 메시지 처리
     public void handleServerMessage(String msg) {
         String[] parts = msg.split("\\|");
         String cmd = parts[0];
@@ -211,7 +155,7 @@ public class GameFieldRoom extends JFrame {
         switch (cmd) {
             case "CHAT":
                 // CHAT|보낸사람|내용
-                appendChat("[" + parts[1] + "] " + parts[2]);
+                chatPanel.handleServerMessage(msg);
                 break;
         }
     }

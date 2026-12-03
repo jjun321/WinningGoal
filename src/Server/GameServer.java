@@ -126,21 +126,36 @@ public class GameServer {
 
         // 대기실 선공/후공 선택 동기화
         // 공격 순서 반영, 상대 순서 지정 및 상태 전송
-        public synchronized void selectOrder(ClientHandler player, String order) {
+        // 한쪽이 준비 완료를 누른 상태에서 다른 쪽이 역할 바꿀 수 없음
+        public synchronized boolean selectOrder(ClientHandler player, String order) {
+            if (!"선공".equals(order) && !"후공".equals(order)) return false;
+
+            String opponentOrder = order.equals("선공") ? "후공" : "선공";
             if (player == p1) {
+                if (p2Ready && !p2Order.equals(opponentOrder)) {
+                    player.send(Protocol.ORDER_CHANGE_BLOCKED);
+                    return false;
+                }
                 p1Order = order;
-                p2Order = order.equals("선공") ? "후공" : "선공";
+                if (p2 != null) p2Order = opponentOrder;
             } else if (player == p2) {
+                if (p1Ready && !p1Order.equals(opponentOrder)) {
+                    player.send(Protocol.ORDER_CHANGE_BLOCKED);
+                    return false;
+                }
                 p2Order = order;
-                p1Order = order.equals("선공") ? "후공" : "선공";
+                if (p1 != null) p1Order = opponentOrder;
+            } else {
+                return false;
             }
             broadcastRoomState();
+            return true;
         }
 
         // 대기실 준비 상태 처리
         // 준비 상태 저장 및 양측 준비 완료 시 게임 시작
         public synchronized void setReady(ClientHandler player, boolean ready, String order) {
-            selectOrder(player, order);
+            if (!selectOrder(player, order)) return;
             if (player == p1) p1Ready = ready;
             if (player == p2) p2Ready = ready;
             broadcastRoomState();

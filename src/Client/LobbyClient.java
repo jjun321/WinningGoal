@@ -19,9 +19,7 @@ public class LobbyClient extends JFrame {
     private int portNumber;
     private Thread receiveThread = null;
     private GameRoom gameRoom = null;
-    private JTextArea lobbyChatArea;
-    private JTextField lobbyChatInput;
-    private JPanel lobbyChatPanel;
+    private ChatPanel lobbyChatPanel;
 
     // 단독 실행 테스트용 main 메서드
     public static void main(String[] args) {
@@ -94,14 +92,20 @@ public class LobbyClient extends JFrame {
             // 대기실(ROOM_STATE) 및 경기장(GAME_START, ROUND_START, CHAT 등) 패킷은 GameRoom으로 전달
             if (msg.startsWith("CHAT|")) {
                 SwingUtilities.invokeLater(() -> {
-                    if (gameRoom != null) {
-                        gameRoom.handleServerMessage(msg);
+                    GameRoom currentRoom = gameRoom;
+                    if (currentRoom != null) {
+                        currentRoom.handleServerMessage(msg);
                     } else {
                         handleLobbyChatMessage(msg);
                     }
                 });
-            } else if (gameRoom != null) {
-                SwingUtilities.invokeLater(() -> gameRoom.handleServerMessage(msg));
+            } else {
+                SwingUtilities.invokeLater(() -> {
+                    GameRoom currentRoom = gameRoom;
+                    if (currentRoom != null) {
+                        currentRoom.handleServerMessage(msg);
+                    }
+                });
             }
         }
     }
@@ -144,7 +148,7 @@ public class LobbyClient extends JFrame {
     }
 
     private void sendUserID() {
-        send("LOGIN " + userName);
+        send("LOGIN|" + userName);
     }
 
     private synchronized void send(String msg) {
@@ -166,12 +170,12 @@ public class LobbyClient extends JFrame {
         roomListPanel.setOnRoomActionListener(new RoomListPanel.OnRoomActionListener() {
             @Override
             public void onCreateRoom(String roomName) {
-                send("CREATE_ROOM " + roomName);
+                send("CREATE|" + roomName);
             }
 
             @Override
             public void onJoinRoom(String roomId) {
-                send("JOIN_ROOM " + roomId);
+                send("JOIN|" + roomId);
             }
         });
 
@@ -184,53 +188,15 @@ public class LobbyClient extends JFrame {
         setVisible(true);
     }
 
-    private JPanel createLobbyChatPanel() {
-        lobbyChatPanel = new JPanel(new BorderLayout(8, 8));
-        lobbyChatPanel.setBackground(new Color(35, 41, 52));
-        lobbyChatPanel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-
-        JLabel title = new JLabel("대기실 채팅");
-        title.setFont(new Font("Dialog", Font.BOLD, 18));
-        title.setForeground(new Color(155, 190, 230));
-
-        lobbyChatArea = new JTextArea();
-        lobbyChatArea.setEditable(false);
-        lobbyChatArea.setLineWrap(true);
-        lobbyChatArea.setBackground(new Color(45, 52, 64));
-        lobbyChatArea.setForeground(Color.WHITE);
-        lobbyChatArea.setFont(new Font("Dialog", Font.PLAIN, 14));
-
-        lobbyChatInput = new JTextField();
-        JButton sendButton = new JButton("전송");
-        sendButton.setBackground(new Color(79, 151, 222));
-        sendButton.setForeground(Color.WHITE);
-        sendButton.setFocusPainted(false);
-        sendButton.addActionListener(e -> sendLobbyChatMessage());
-        lobbyChatInput.addActionListener(e -> sendLobbyChatMessage());
-
-        JPanel input = new JPanel(new BorderLayout(5, 5));
-        input.setOpaque(false);
-        input.add(lobbyChatInput, BorderLayout.CENTER);
-        input.add(sendButton, BorderLayout.EAST);
-        lobbyChatPanel.add(title, BorderLayout.NORTH);
-        lobbyChatPanel.add(new JScrollPane(lobbyChatArea), BorderLayout.CENTER);
-        lobbyChatPanel.add(input, BorderLayout.SOUTH);
+    private ChatPanel createLobbyChatPanel() {
+        lobbyChatPanel = new ChatPanel(this::send);
         return lobbyChatPanel;
-    }
-
-    private void sendLobbyChatMessage() {
-        String message = lobbyChatInput.getText().trim();
-        if (!message.isEmpty()) {
-            send("CHAT " + message);
-            lobbyChatInput.setText("");
-        }
     }
 
     private void handleLobbyChatMessage(String message) {
         String[] parts = message.split("\\|", 3);
         if (parts.length == 3 && parts[0].equals("CHAT")) {
-            lobbyChatArea.append("[" + parts[1] + "] " + parts[2] + "\n");
-            lobbyChatArea.setCaretPosition(lobbyChatArea.getDocument().getLength());
+            lobbyChatPanel.handleServerMessage(message);
         }
     }
 
@@ -386,7 +352,7 @@ public class LobbyClient extends JFrame {
 
         public void requestRoomList() {
             if (networkSender != null) {
-                networkSender.send("REQUEST_ROOM_LIST");
+                networkSender.send("ROOM_LIST_REQUEST|");
             }
         }
 

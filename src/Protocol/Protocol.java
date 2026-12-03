@@ -14,6 +14,7 @@ public class Protocol {
     public static final String JOIN_SUCCESS = "JOIN_SUCCESS";
     public static final String JOIN_FAIL = "JOIN_FAIL";
     public static final String ERROR = "ERROR";
+    public static final String ORDER_CHANGE_BLOCKED = "ORDER_CHANGE_BLOCKED";
 
     public static final String CHAT = "CHAT";
 }

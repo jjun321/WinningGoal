@@ -7,17 +7,15 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.Socket;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Vector;
 
 // 개별 클라이언트와의 소켓 통신을 전담
-class ClientHandler extends Thread {
+public class ClientHandler extends Thread {
     private Socket socket;
     private DataInputStream dis;
     private DataOutputStream dos;
     private Vector<ClientHandler> clients;      // 서버에 접속 중인 전체 클라이언트 목록
-    private String nickname = "Guest";          // 사용자 닉네임 (기본값: Guest)
+    private String nickname = "Guest";          // 테스트용 사용자 닉네임 (기본값: Guest)
     private GameRoomSession currentRoom = null; // 현재 사용자가 입장해 있는 게임 방 세션
 
     public ClientHandler(Socket socket, Vector<ClientHandler> clients) {

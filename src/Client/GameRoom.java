@@ -1,5 +1,7 @@
 package Client;
 
+import Protocol.Protocol;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.geom.RoundRectangle2D;
@@ -34,7 +36,7 @@ public class GameRoom extends JFrame {
         this.networkSender = networkSender;
         this.onExitCallback = onExitCallback;
 
-        setTitle("3. 게임 대기실 - " + userName + " (방 번호: " + roomId + ")");
+        setTitle("3. 게임 대기실 - " + userName);
         setSize(920, 660);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -248,7 +250,10 @@ public class GameRoom extends JFrame {
         String[] parts = msg.split("\\|");
         String cmd = parts[0];
 
-        if (cmd.equals("ROOM_STATE") && parts.length >= 7) {
+        if (cmd.equals(Protocol.ORDER_CHANGE_BLOCKED)) {
+            JOptionPane.showMessageDialog(this,
+                    "역할을 바꿀 수 없습니다! 준비를 취소해야합니다", "순서 변경 불가", JOptionPane.WARNING_MESSAGE);
+        } else if (cmd.equals("ROOM_STATE") && parts.length >= 7) {
             String p1Name = parts[1];
             String p1Order = parts[2];
             boolean p1Ready = Boolean.parseBoolean(parts[3]);
@@ -267,7 +272,17 @@ public class GameRoom extends JFrame {
             p2StatusLabel.setText(p2Ready ? "준비 완료" : "대기 중");
             ((RoundedPanel) p2Card).setBorderColor(p2Ready ? new Color(35, 115, 195) : new Color(185, 195, 205));
 
-            // 상대방이 선공/후공을 바꿨을 때 내 버튼 상태도 함께 동기화
+            // 서버가 확정한 양쪽 순서를 각 플레이어 화면의 버튼 선택 상태로 반영
+            boolean isPlayer1 = userName.equals(p1Name);
+            boolean isPlayer2 = userName.equals(p2Name);
+            isReady =  isPlayer1 ? p1Ready : isPlayer2 && p2Ready;
+            readyBtn.setText(isReady ? "준비 취소" : "준비하기");
+            readyBtn.setBackground(isReady ? new Color(115, 130, 145) : new Color(35, 115, 195));
+
+            // 상대의 선택에 따른 자동 순서 변경은 준비 상태와 관계없이 화면에 반영
+            firstOrderBtn.setEnabled(true);
+            secondOrderBtn.setEnabled(true);
+
             if (userName.equals(p1Name)) {
                 this.selectedOrder = p1Order;
                 styleOrderButton(firstOrderBtn, p1Order.equals("선공"));
