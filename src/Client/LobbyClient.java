@@ -18,6 +18,8 @@ public class LobbyClient extends JFrame {
     private String userName, ipAddress;
     private int portNumber;
     private Thread receiveThread = null;
+    private GameRoom gameRoom = null;
+    private ChatPanel lobbyChatPanel;
 
     // 단독 실행 테스트용 main 메서드
     public static void main(String[] args) {
@@ -30,7 +32,7 @@ public class LobbyClient extends JFrame {
         this.portNumber = portNumber;
 
         setTitle("로비 클라이언트 - " + userName);
-        setSize(1000, 720);
+        setSize(1360, 720);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -44,8 +46,8 @@ public class LobbyClient extends JFrame {
         receiveThread = new ReceiveThread();
         receiveThread.start();
 
-        // 3. 자동 새로고침 시작
-        roomListPanel.startAutoRefresh();
+        // 3. 로비 최초 진입 시 방 목록 1회 요청
+        roomListPanel.requestRoomList();
     }
 
     private void connectToServer() {
@@ -78,22 +80,50 @@ public class LobbyClient extends JFrame {
         if (msg.startsWith("ROOM_LIST|")) {
             List<RoomListPanel.RoomInfo> parsedList = parseRoomListString(msg.substring("ROOM_LIST|".length()));
             SwingUtilities.invokeLater(() -> roomListPanel.updateRoomList(parsedList));
-        } else if (msg.startsWith("CREATE_SUCCESS|")) {
-            String roomId = msg.substring("CREATE_SUCCESS|".length());
-            SwingUtilities.invokeLater(() -> {
-                JOptionPane.showMessageDialog(this, "방이 생성되었습니다! (ID: " + roomId + ")");
-                // 대기방 화면으로 전환 코드 연결
-            });
-        } else if (msg.startsWith("JOIN_SUCCESS|")) {
-            String roomId = msg.substring("JOIN_SUCCESS|".length());
-            SwingUtilities.invokeLater(() -> {
-                JOptionPane.showMessageDialog(this, "방에 입장했습니다! (ID: " + roomId + ")");
-                // 대기방 화면으로 전환 코드 연결
-            });
+        } else if (msg.startsWith("CREATE_SUCCESS|") || msg.startsWith("JOIN_SUCCESS|")) {
+            String[] parts = msg.split("\\|");
+            String roomId = parts[1];
+            String roomTitle = (parts.length >= 3) ? parts[2] : "승부차기 방 #" + roomId;
+            SwingUtilities.invokeLater(() -> enterGameRoom(roomId, roomTitle));
         } else if (msg.startsWith("JOIN_FAIL|")) {
             String reason = msg.substring("JOIN_FAIL|".length());
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, reason, "입장 실패", JOptionPane.WARNING_MESSAGE));
+        } else {
+            // 대기실(ROOM_STATE) 및 경기장(GAME_START, ROUND_START, CHAT 등) 패킷은 GameRoom으로 전달
+            if (msg.startsWith("CHAT|")) {
+                SwingUtilities.invokeLater(() -> {
+                    GameRoom currentRoom = gameRoom;
+                    if (currentRoom != null) {
+                        currentRoom.handleServerMessage(msg);
+                    } else {
+                        handleLobbyChatMessage(msg);
+                    }
+                });
+            } else {
+                SwingUtilities.invokeLater(() -> {
+                    GameRoom currentRoom = gameRoom;
+                    if (currentRoom != null) {
+                        currentRoom.handleServerMessage(msg);
+                    }
+                });
+            }
         }
+    }
+
+    // 대기실 화면 전환
+    private void enterGameRoom(String roomId, String roomTitle) {
+        setVisible(false); // 로비 창 숨기기
+        gameRoom = new GameRoom(roomId, roomTitle, userName, this::send, this::returnToLobby);
+    }
+
+    // 로비 화면 복귀
+    public void returnToLobby() {
+        if (gameRoom != null) {
+            gameRoom.dispose();
+            gameRoom = null;
+        }
+        setVisible(true); // 로비 창 다시 보이기
+        roomListPanel.requestRoomList(); // 복귀 시 방 목록 1회 갱신
     }
 
     private List<RoomListPanel.RoomInfo> parseRoomListString(String payload) {
@@ -104,14 +134,13 @@ public class LobbyClient extends JFrame {
         String[] roomTokens = payload.split(";");
         for (String token : roomTokens) {
             String[] fields = token.split(",");
-            if (fields.length >= 6) {
+            if (fields.length >= 5) {
                 list.add(new RoomListPanel.RoomInfo(
                         fields[0],
                         fields[1],
                         Integer.parseInt(fields[2]),
                         Integer.parseInt(fields[3]),
-                        Boolean.parseBoolean(fields[4]),
-                        Boolean.parseBoolean(fields[5])
+                        Boolean.parseBoolean(fields[4])
                 ));
             }
         }
@@ -140,20 +169,35 @@ public class LobbyClient extends JFrame {
 
         roomListPanel.setOnRoomActionListener(new RoomListPanel.OnRoomActionListener() {
             @Override
-            public void onCreateRoom(String roomName, String password) {
-                String pw = (password == null) ? "" : password;
-                send("CREATE_ROOM|" + roomName + "|" + pw + "|" + userName);
+            public void onCreateRoom(String roomName) {
+                send("CREATE|" + roomName);
             }
 
             @Override
-            public void onJoinRoom(String roomId, String password) {
-                String pw = (password == null) ? "" : password;
-                send("JOIN_ROOM|" + roomId + "|" + pw + "|" + userName);
+            public void onJoinRoom(String roomId) {
+                send("JOIN|" + roomId);
             }
         });
 
-        add(roomListPanel);
+        JPanel content = new JPanel(new GridLayout(1, 2, 12, 0));
+        content.setBackground(new Color(24, 27, 34));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.add(roomListPanel);
+        content.add(createLobbyChatPanel());
+        add(content);
         setVisible(true);
+    }
+
+    private ChatPanel createLobbyChatPanel() {
+        lobbyChatPanel = new ChatPanel(this::send);
+        return lobbyChatPanel;
+    }
+
+    private void handleLobbyChatMessage(String message) {
+        String[] parts = message.split("\\|", 3);
+        if (parts.length == 3 && parts[0].equals("CHAT")) {
+            lobbyChatPanel.handleServerMessage(message);
+        }
     }
 
     // RoomListPanel
@@ -163,8 +207,8 @@ public class LobbyClient extends JFrame {
         }
 
         public interface OnRoomActionListener {
-            void onCreateRoom(String roomName, String password);
-            void onJoinRoom(String roomId, String password);
+            void onCreateRoom(String roomName);
+            void onJoinRoom(String roomId);
         }
 
         private DefaultTableModel tableModel;
@@ -174,17 +218,16 @@ public class LobbyClient extends JFrame {
         private JButton refreshButton = new JButton("새로고침");
 
         private List<RoomInfo> rooms = new ArrayList<>();
-        private Timer refreshTimer;
         private NetworkSender networkSender;
         private OnRoomActionListener roomActionListener;
 
         public RoomListPanel() {
             setLayout(new BorderLayout());
-            setBackground(new Color(224, 245, 255));
+            setBackground(new Color(24, 27, 34));
 
             JLabel title = new JLabel("방 목록", SwingConstants.CENTER);
             title.setFont(new Font("Dialog", Font.BOLD, 40));
-            title.setForeground(new Color(80, 190, 255));
+            title.setForeground(new Color(155, 190, 230));
             title.setBorder(BorderFactory.createEmptyBorder(20, 20, 10, 20));
             add(title, BorderLayout.NORTH);
 
@@ -202,6 +245,10 @@ public class LobbyClient extends JFrame {
             roomTable = new JTable(tableModel);
             roomTable.setFont(new Font("Dialog", Font.PLAIN, 16));
             roomTable.setRowHeight(40);
+            roomTable.setBackground(new Color(45, 52, 64));
+            roomTable.setForeground(Color.WHITE);
+            roomTable.setSelectionBackground(new Color(79, 151, 222));
+            roomTable.setSelectionForeground(Color.WHITE);
             roomTable.getTableHeader().setFont(new Font("Dialog", Font.BOLD, 18));
             roomTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
@@ -216,17 +263,17 @@ public class LobbyClient extends JFrame {
             bottomPanel.setBorder(BorderFactory.createEmptyBorder(10, 20, 20, 20));
 
             createRoomButton.setPreferredSize(new Dimension(150, 50));
-            createRoomButton.setBackground(new Color(49, 119, 196));
+            createRoomButton.setBackground(new Color(79, 151, 222));
             createRoomButton.setForeground(Color.WHITE);
             createRoomButton.setFont(new Font("Dialog", Font.BOLD, 16));
 
             joinRoomButton.setPreferredSize(new Dimension(150, 50));
-            joinRoomButton.setBackground(new Color(255, 255, 255));
+            joinRoomButton.setBackground(new Color(79, 151, 222));
             joinRoomButton.setForeground(Color.WHITE);
             joinRoomButton.setFont(new Font("Dialog", Font.BOLD, 16));
 
             refreshButton.setPreferredSize(new Dimension(120, 50));
-            refreshButton.setBackground(new Color(0, 0, 0));
+            refreshButton.setBackground(new Color(79, 151, 222));
             refreshButton.setForeground(Color.WHITE);
             refreshButton.setFont(new Font("Dialog", Font.BOLD, 16));
 
@@ -250,20 +297,6 @@ public class LobbyClient extends JFrame {
             });
 
             updateRoomList(new ArrayList<>());
-            refreshTimer = new Timer(2000, e -> requestRoomList());
-        }
-
-        public void startAutoRefresh() {
-            if (refreshTimer != null && !refreshTimer.isRunning()) {
-                refreshTimer.start();
-                requestRoomList();
-            }
-        }
-
-        public void stopAutoRefresh() {
-            if (refreshTimer != null && refreshTimer.isRunning()) {
-                refreshTimer.stop();
-            }
         }
 
         public void setNetworkSender(NetworkSender sender) {
@@ -275,20 +308,11 @@ public class LobbyClient extends JFrame {
         }
 
         private void showCreateRoomDialog() {
-            JPanel panel = new JPanel(new GridLayout(3, 2, 5, 5));
+            JPanel panel = new JPanel(new GridLayout(1, 2, 5, 5));
             JTextField roomNameField = new JTextField(15);
-            JCheckBox hasPasswordCheck = new JCheckBox("비밀번호 설정");
-            JPasswordField passwordField = new JPasswordField(15);
-            passwordField.setEnabled(false);
-
-            hasPasswordCheck.addActionListener(e -> passwordField.setEnabled(hasPasswordCheck.isSelected()));
 
             panel.add(new JLabel("방 이름:"));
             panel.add(roomNameField);
-            panel.add(hasPasswordCheck);
-            panel.add(new JLabel());
-            panel.add(new JLabel("비밀번호:"));
-            panel.add(passwordField);
 
             int result = JOptionPane.showConfirmDialog(
                     this,
@@ -300,15 +324,8 @@ public class LobbyClient extends JFrame {
 
             if (result == JOptionPane.OK_OPTION) {
                 String roomName = roomNameField.getText().trim();
-                if (!roomName.isEmpty()) {
-                    String password = null;
-                    if (hasPasswordCheck.isSelected()) {
-                        password = new String(passwordField.getPassword()).trim();
-                        if (password.isEmpty()) password = null;
-                    }
-                    if (roomActionListener != null) {
-                        roomActionListener.onCreateRoom(roomName, password);
-                    }
+                if (!roomName.isEmpty() && roomActionListener != null) {
+                    roomActionListener.onCreateRoom(roomName);
                 }
             }
         }
@@ -327,33 +344,15 @@ public class LobbyClient extends JFrame {
 
             if (selectedRow < rooms.size()) {
                 RoomInfo room = rooms.get(selectedRow);
-                String password = null;
-
-                if (room.hasPassword) {
-                    JPasswordField passwordField = new JPasswordField(15);
-                    int result = JOptionPane.showConfirmDialog(
-                            this,
-                            passwordField,
-                            "🔒 비밀번호를 입력하세요",
-                            JOptionPane.OK_CANCEL_OPTION,
-                            JOptionPane.PLAIN_MESSAGE
-                    );
-
-                    if (result != JOptionPane.OK_OPTION) {
-                        return;
-                    }
-                    password = new String(passwordField.getPassword()).trim();
-                }
-
                 if (roomActionListener != null) {
-                    roomActionListener.onJoinRoom(room.roomId, password);
+                    roomActionListener.onJoinRoom(room.roomId);
                 }
             }
         }
 
         public void requestRoomList() {
             if (networkSender != null) {
-                networkSender.send("REQUEST_ROOM_LIST");
+                networkSender.send("ROOM_LIST_REQUEST|");
             }
         }
 
@@ -374,9 +373,8 @@ public class LobbyClient extends JFrame {
                     rowToReselect = i;
                 }
                 String status = room.inGame ? "게임 중" : "대기 중";
-                String roomNameWithLock = room.hasPassword ? "🔒 " + room.roomName : room.roomName;
                 Object[] row = {
-                        roomNameWithLock,
+                        room.roomName,
                         room.currentPlayers + "/" + room.maxPlayers,
                         status
                 };
@@ -400,15 +398,13 @@ public class LobbyClient extends JFrame {
             public int currentPlayers;
             public int maxPlayers;
             public boolean inGame;
-            public boolean hasPassword;
 
-            public RoomInfo(String roomId, String roomName, int currentPlayers, int maxPlayers, boolean inGame, boolean hasPassword) {
+            public RoomInfo(String roomId, String roomName, int currentPlayers, int maxPlayers, boolean inGame) {
                 this.roomId = roomId;
                 this.roomName = roomName;
                 this.currentPlayers = currentPlayers;
                 this.maxPlayers = maxPlayers;
                 this.inGame = inGame;
-                this.hasPassword = hasPassword;
             }
         }
     }

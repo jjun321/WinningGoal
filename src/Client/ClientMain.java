@@ -35,21 +35,23 @@ public class ClientMain extends JFrame {
 
     private void buildGUI() {
 
-        mainPanel.setBackground(new Color(180, 222, 255));
+        mainPanel.setBackground(new Color(24, 27, 34));
         mainPanel.setBorder(new EmptyBorder(5, 5, 5, 5));
         mainPanel.setLayout(null); // 절대 위치 레이아웃 사용
 
         JLabel l_Title = new JLabel("Winning GOAL");
         l_Title.setFont(new Font("Comic Sans MS", Font.BOLD, 40));
+        l_Title.setForeground(new Color(155, 190, 230));
 
         // JLabel의 크기를 텍스트에 맞게 조절
         l_Title.setSize(400, 60);
         //l_Title.setSize(l_Title.getPreferredSize());
         l_Title.setLocation(105, 30); // 제목 위치 조정
 
-        JLabel l_Subtitle = new JLabel("친구와 함께하는 승부차기");
+        JLabel l_Subtitle = new JLabel("⚽친구와 함께하는 승부차기");
 
-        l_Subtitle.setFont(new Font("Malgun Gothic", Font.BOLD, 20));
+        l_Subtitle.setFont(new Font("SANS_SERIF", Font.BOLD, 20));
+        l_Subtitle.setForeground(Color.WHITE);
 
         l_Subtitle.setSize(400, 60);
         l_Subtitle.setLocation(125, 70);
@@ -68,12 +70,16 @@ public class ClientMain extends JFrame {
 
         JLabel l_UserName = new JLabel("사용자 이름");
         l_UserName.setFont(new Font("Malgun Gothic", Font.PLAIN, 16));
+        l_UserName.setForeground(Color.WHITE);
 
         l_UserName.setBounds(123, 139, 102, 33);
         mainPanel.add(l_UserName);
 
         t_UserName = new JTextField();
         t_UserName.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        t_UserName.setBackground(new Color(35, 41, 52));
+        t_UserName.setForeground(Color.WHITE);
+        t_UserName.setCaretColor(Color.WHITE);
         t_UserName.setHorizontalAlignment(SwingConstants.CENTER);
         t_UserName.setBounds(254, 139, 116, 33);
         mainPanel.add(t_UserName);
@@ -81,11 +87,15 @@ public class ClientMain extends JFrame {
 
         JLabel lblIpAddress = new JLabel("IP Address");
         lblIpAddress.setFont(new Font("Malgun Gothic", Font.PLAIN, 16));
+        lblIpAddress.setForeground(Color.WHITE);
         lblIpAddress.setBounds(123, 213, 102, 33);
         mainPanel.add(lblIpAddress);
 
         t_IpAddress = new JTextField();
         t_IpAddress.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        t_IpAddress.setBackground(new Color(35, 41, 52));
+        t_IpAddress.setForeground(Color.WHITE);
+        t_IpAddress.setCaretColor(Color.WHITE);
         t_IpAddress.setHorizontalAlignment(SwingConstants.CENTER);
         t_IpAddress.setText("127.0.0.1");
         t_IpAddress.setColumns(10);
@@ -101,11 +111,14 @@ public class ClientMain extends JFrame {
 
         JLabel lblPortNumber = new JLabel("Port Number");
         lblPortNumber.setFont(new Font("Malgun Gothic", Font.PLAIN, 16));
+        lblPortNumber.setForeground(Color.WHITE);
         lblPortNumber.setBounds(123, 292, 102, 33);
         mainPanel.add(lblPortNumber);
 
         t_PortNumber = new JTextField();
         t_PortNumber.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        t_PortNumber.setBackground(new Color(35, 41, 52));
+        t_PortNumber.setForeground(Color.WHITE);
         t_PortNumber.setText("3000");
         t_PortNumber.setHorizontalAlignment(SwingConstants.CENTER);
         t_PortNumber.setColumns(10);
@@ -116,7 +129,9 @@ public class ClientMain extends JFrame {
         JButton startButton = new JButton("입장하기");
         startButton.setFont(new Font("Malgun Gothic", Font.BOLD, 20));
 
-        startButton.setBackground(new Color(255, 255, 255)); // 버튼 배경색
+        startButton.setBackground(new Color(79, 151, 222));
+        startButton.setForeground(Color.WHITE);
+        startButton.setOpaque(true);
 
         startButton.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(Color.lightGray, 3), // 회색 외곽선
@@ -127,12 +142,12 @@ public class ClientMain extends JFrame {
         startButton.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseEntered(MouseEvent e) {
-                startButton.setBackground(new Color(255, 255, 255));
+                startButton.setBackground(new Color(95, 165, 235));
             }
 
             @Override
             public void mouseExited(MouseEvent e) {
-                startButton.setBackground(new Color(49, 119, 196)); //원래 색상으로
+                startButton.setBackground(new Color(79, 151, 222));
             }
         });
 
