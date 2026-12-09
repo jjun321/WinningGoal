@@ -39,7 +39,7 @@ public class GameFieldRoomTest {
             room.handleServerMessage("ROUND_RESULT|"+attack+"|"+defense+"|"+(goal?"GOAL":"SAVED")+"|"+a+"|"+b);
         } else if(msg.equals("NEXT_ROUND")) {
             // 현재 테스트는 총 5번의 슈팅 후 종료한다. 실제 경기 종료 조건은 서버에서 결정한다.
-            if(round==5) room.handleServerMessage("GAME_OVER|"+(a==b?"DRAW":a>b?"Player":"CPU")+"|"+a+"|"+b);
+            if(round==10) room.handleServerMessage("GAME_OVER|"+(a==b?"DRAW":a>b?"Player":"CPU")+"|"+a+"|"+b);
             else { round++; begin(); }
         // 테스트 채팅은 입력한 메시지를 Player 이름으로 다시 전달한다.
         } else if(msg.startsWith("CHAT|")) room.handleServerMessage("CHAT|Player|"+msg.substring(5));

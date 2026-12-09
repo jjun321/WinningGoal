@@ -144,10 +144,10 @@ public class ClientHandler extends Thread {
                         }
                     }
 
-                } else if (line.startsWith("CHOICE ")) {
-                    // 경기 중 승부차기 슈팅/방어 방향 선택 전달 (형식: CHOICE 선택방향)
+                } else if (line.startsWith("SELECT_CARD|")) {
+                    // 경기 중 슈팅 또는 방어 방향 선택 전달 (형식: SELECT_CARD|방향)
                     if (currentRoom != null) {
-                        String choice = line.substring(7).trim();
+                        String choice = line.substring("SELECT_CARD|".length()).trim();
                         currentRoom.submitChoice(this, choice);
                     }
 
