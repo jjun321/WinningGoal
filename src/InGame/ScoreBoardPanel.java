@@ -45,6 +45,16 @@ public class ScoreBoardPanel extends JPanel {
         repaint();
     }
 
+    // 서버 점수를 기준으로 갱신하고 각 슈팅의 성공 여부를 기록한다.
+    public void setScores(int a, int b) { scoreA = a; scoreB = b; repaint(); }
+    // 공격한 플레이어의 슈팅 결과만 기록한다. 1은 득점, 3은 실패이며 점수는 서버 값을 사용한다.
+    public void recordRound(boolean attackerA, boolean goal, int a, int b) {
+        if (attackerA && teamACount < 5) teamAResults[teamACount++] = goal ? 1 : 3;
+        if (!attackerA && teamBCount < 5) teamBResults[teamBCount++] = goal ? 1 : 3;
+        // 서버 점수로 동기화하여 클라이언트에서 중복으로 점수를 올리지 않는다.
+        setScores(a, b);
+    }
+
     // 새 게임 시작 시 점수와 동그라미 기록을 모두 초기 상태로 리셋
     public void resetBoard() {
         scoreA = 0;
