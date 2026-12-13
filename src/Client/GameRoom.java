@@ -36,7 +36,7 @@ public class GameRoom extends JFrame {
         this.networkSender = networkSender;
         this.onExitCallback = onExitCallback;
 
-        setTitle("3. 게임 대기실 - " + userName);
+        setTitle("게임 대기실 - " + userName);
         setSize(920, 660);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -146,7 +146,7 @@ public class GameRoom extends JFrame {
 
         readyBtn.addActionListener(e -> toggleReady());
         exitBtn.addActionListener(e -> {
-            networkSender.accept("LEAVE_ROOM");
+            networkSender.accept(Protocol.LEAVE);
             onExitCallback.run();
         });
 
@@ -219,6 +219,7 @@ public class GameRoom extends JFrame {
 
     // GameRoom -> GameFieldRoom 전환
     private void openGameFieldRoom(String p1Name, String p2Name, String firstAttacker) {
+        // 기존 게임 방 대기실을 숨기고 경기 창을 열어 종료 후 다시 사용할 수 있게 한다.
         setVisible(false);
         gameFieldRoom = new GameFieldRoom(
                 roomId,
@@ -237,6 +238,7 @@ public class GameRoom extends JFrame {
             gameFieldRoom.dispose();
             gameFieldRoom = null;
         }
+        // 경기 종료 후 로컬 준비 상태와 버튼을 초기화한다. 서버 상태 초기화는 서버에서 별도로 처리해야 한다.
         isReady = false;
         readyBtn.setText("준비하기");
         readyBtn.setBackground(new Color(35, 115, 195));
@@ -292,8 +294,10 @@ public class GameRoom extends JFrame {
                 styleOrderButton(firstOrderBtn, p2Order.equals("선공"));
                 styleOrderButton(secondOrderBtn, p2Order.equals("후공"));
             }
+        // 서버가 경기 시작을 알리면 두 플레이어와 첫 공격자 정보를 경기 화면에 전달한다.
         } else if (cmd.equals("GAME_START") && parts.length >= 5) {
             openGameFieldRoom(parts[2], parts[3], parts[4]);
+        // 경기 창이 열려 있으면 라운드 및 결과 메시지를 해당 창으로 전달한다.
         } else if (gameFieldRoom != null) {
             gameFieldRoom.handleServerMessage(msg);
         }

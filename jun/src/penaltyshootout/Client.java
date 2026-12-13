@@ -8,33 +8,39 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 
-/*
- * WINNING GOAL 클라이언트
- * 닉네임 입력, 채팅 화면, 메시지 송수신을 담당한다.
- */
 public class Client extends JFrame {
-
     private static final long serialVersionUID = 1L;
+    private static final int PORT = 5001;
+
+    // 화면 색상
+    private final Color BG = new Color(24, 27, 34);
+    private final Color PANEL = new Color(35, 41, 52);
+    private final Color BLUE = new Color(79, 151, 222);
+    private final Color TITLE = new Color(155, 190, 230);
 
     private Socket socket;
     private PrintWriter out;
     private BufferedReader in;
+    private String nickname;
+    private int roomId = -1;
 
     private JTextArea chatArea;
     private JTextField inputField;
-    private DefaultListModel<String> userModel;
+    private DefaultListModel<RoomItem> roomModel;
+    private JList<RoomItem> roomList;
+    private JLabel statusLabel;
+    private JLabel userLabel;
+    private JButton joinButton;
+    private JButton leaveButton;
 
-    private String nickname;
-
-    // 프로그램 실행 시 닉네임 입력 화면을 생성한다.
     public Client() {
         createNicknameGUI();
+
         setTitle("WINNING GOAL");
         setSize(600, 360);
         setLocationRelativeTo(null);
-        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 
-        // 창 닫기 버튼을 누르면 연결 종료
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) {
                 closeChat();
@@ -44,55 +50,90 @@ public class Client extends JFrame {
         setVisible(true);
     }
 
+    // 공통 버튼 디자인
+    private JButton button(String text) {
+        JButton b = new JButton(text);
+        b.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        b.setBackground(BLUE);
+        b.setForeground(Color.WHITE);
+        b.setOpaque(true);
+        b.setContentAreaFilled(true);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
+        return b;
+    }
+
+    // 닉네임 입력 화면
+
     // 닉네임 입력 화면
     private void createNicknameGUI() {
-
         JPanel panel = new JPanel();
-        panel.setBackground(new Color(24, 27, 34));
+        panel.setBackground(BG);
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setBorder(BorderFactory.createEmptyBorder(35, 70, 40, 70));
 
-        JLabel title = new JLabel("⚽ WINNING GOAL");
-        title.setFont(new Font("맑은 고딕", Font.BOLD, 28));
-        title.setForeground(new Color(155, 190, 230));
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+        // 제목을 직접 그리는 패널
+        JPanel titlePanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
 
-        JLabel description = new JLabel("친구와 함께하는 온라인 승부차기");
-        description.setForeground(Color.LIGHT_GRAY);
-        description.setAlignmentX(Component.CENTER_ALIGNMENT);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON
+                );
 
-        // 닉네임 입력창
-        JTextField nicknameField = new JTextField();
-        nicknameField.setFont(new Font("맑은 고딕", Font.PLAIN, 16));
-        nicknameField.setHorizontalAlignment(JTextField.CENTER);
-        nicknameField.setMaximumSize(new Dimension(380, 45));
-        nicknameField.setToolTipText("닉네임을 입력하세요");
+                g2.setColor(TITLE);
+                g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
 
-        // 입장 버튼
-        JButton enterButton = new JButton("입장하기");
-        enterButton.setFont(new Font("맑은 고딕", Font.BOLD, 18));
-        enterButton.setBackground(new Color(79, 151, 222));
-        enterButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        enterButton.setMaximumSize(new Dimension(225, 50));
+                String text = "WINNING GOAL";
+                FontMetrics fm = g2.getFontMetrics();
 
-        panel.add(title);
+                int x = (getWidth() - fm.stringWidth(text)) / 2;
+                int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+
+                g2.drawString(text, x, y);
+                g2.dispose();
+            }
+        };
+
+        titlePanel.setBackground(BG);
+        titlePanel.setOpaque(true);
+        titlePanel.setMaximumSize(new Dimension(460, 45));
+        titlePanel.setPreferredSize(new Dimension(460, 45));
+        titlePanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel desc = new JLabel("⚽친구와 함께하는 온라인 승부차기");
+        desc.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
+        desc.setForeground(Color.LIGHT_GRAY);
+        desc.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JTextField nameField = new JTextField();
+        nameField.setHorizontalAlignment(JTextField.CENTER);
+        nameField.setMaximumSize(new Dimension(380, 45));
+
+        JButton enter = button("입장하기");
+        enter.setMaximumSize(new Dimension(225, 50));
+        enter.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        panel.add(titlePanel);
         panel.add(Box.createVerticalStrut(15));
-        panel.add(description);
+        panel.add(desc);
         panel.add(Box.createVerticalStrut(30));
-        panel.add(nicknameField);
+        panel.add(nameField);
         panel.add(Box.createVerticalStrut(20));
-        panel.add(enterButton);
+        panel.add(enter);
 
-        // 버튼 클릭 또는 Enter 키로 입장
-        enterButton.addActionListener(e -> enterGame(nicknameField));
-        nicknameField.addActionListener(e -> enterGame(nicknameField));
+        enter.addActionListener(e -> enterGame(nameField));
+        nameField.addActionListener(e -> enterGame(nameField));
 
         setContentPane(panel);
     }
 
-    // 닉네임 확인 후 서버에 접속한다.
-    private void enterGame(JTextField field) {
 
+    // 서버 접속 및 닉네임 등록
+    private void enterGame(JTextField field) {
         nickname = field.getText().trim();
 
         if (nickname.isEmpty()) {
@@ -101,105 +142,203 @@ public class Client extends JFrame {
         }
 
         try {
-            // 서버 연결
-            socket = new Socket("localhost", 5001);
+            socket = new Socket("localhost", PORT);
+            out = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8);
+            in = new BufferedReader(new InputStreamReader(
+                    socket.getInputStream(), StandardCharsets.UTF_8));
 
-            out = new PrintWriter(
-                    socket.getOutputStream(), true, StandardCharsets.UTF_8);
-
-            in = new BufferedReader(
-                    new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-
-            // 서버에 닉네임 전송
             out.println(Protocol.NICK + "|" + nickname);
-
             String response = in.readLine();
 
-            if (response == null) {
-                throw new Exception("서버 응답이 없습니다.");
-            }
+            if (response == null) throw new Exception("서버 응답이 없습니다.");
 
-            // 닉네임 중복 등 서버 오류 처리
             if (response.startsWith(Protocol.ERROR + "|")) {
                 JOptionPane.showMessageDialog(this, response.split("\\|", 2)[1]);
                 closeConnection();
                 return;
             }
 
-            // 닉네임 승인 후 채팅 화면으로 이동
             if (response.startsWith(Protocol.OK + "|")) {
-                createGUI();
+                createLobbyGUI();
                 receiveMessages();
             } else {
                 throw new Exception("서버 응답 오류");
             }
 
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(
-                    this, "서버에 연결할 수 없습니다.\n" + e.getMessage());
+            JOptionPane.showMessageDialog(this,
+                    "서버에 연결할 수 없습니다.\n" + e.getMessage());
             closeConnection();
         }
     }
 
-    // 채팅 화면 생성
-    private void createGUI() {
-
-        setTitle("WINNING GOAL - " + nickname);
-        setSize(750, 550);
+    // 대기실 화면
+    private void createLobbyGUI() {
+        setTitle("WINNING GOAL - 대기실");
+        setSize(900, 600);
+        setMinimumSize(new Dimension(750, 500));
         setLocationRelativeTo(null);
 
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
+        JPanel main = new JPanel(new BorderLayout(12, 12));
+        main.setBackground(BG);
+        main.setBorder(BorderFactory.createEmptyBorder(20, 25, 20, 25));
+
+        // 상단 제목과 접속자 수
+        JPanel header = new JPanel(new GridLayout(3, 1));
+        header.setBackground(BG);
 
         JLabel title = new JLabel("⚽ WINNING GOAL", SwingConstants.CENTER);
-        title.setFont(new Font("맑은 고딕", Font.BOLD, 24));
-        panel.add(title, BorderLayout.NORTH);
+        title.setFont(new Font("맑은 고딕", Font.BOLD, 27));
+        title.setForeground(TITLE);
 
-        // 채팅 메시지 표시 영역
+        JLabel welcome = new JLabel("환영합니다, " + nickname + "님!",
+                SwingConstants.CENTER);
+        welcome.setForeground(Color.WHITE);
+
+        userLabel = new JLabel("접속자: 1명", SwingConstants.CENTER);
+        userLabel.setForeground(Color.LIGHT_GRAY);
+
+        header.add(title);
+        header.add(welcome);
+        header.add(userLabel);
+        main.add(header, BorderLayout.NORTH);
+
+        // 왼쪽 방 목록
+        JPanel rooms = new JPanel(new BorderLayout(8, 8));
+        rooms.setBackground(PANEL);
+        rooms.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+
+        JLabel roomTitle = new JLabel("방 목록");
+        roomTitle.setForeground(TITLE);
+        roomTitle.setFont(new Font("맑은 고딕", Font.BOLD, 18));
+
+        roomModel = new DefaultListModel<>();
+        roomList = new JList<>(roomModel);
+        roomList.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
+        roomList.setBackground(new Color(45, 52, 64));
+        roomList.setForeground(Color.WHITE);
+        roomList.setSelectionBackground(BLUE);
+        roomList.setFixedCellHeight(60);
+
+        JPanel roomButtons = new JPanel(new GridLayout(1, 2, 8, 0));
+        roomButtons.setBackground(PANEL);
+
+        JButton createButton = button("방 만들기");
+        joinButton = button("방 참가");
+
+        roomButtons.add(createButton);
+        roomButtons.add(joinButton);
+
+        rooms.add(roomTitle, BorderLayout.NORTH);
+        rooms.add(new JScrollPane(roomList), BorderLayout.CENTER);
+        rooms.add(roomButtons, BorderLayout.SOUTH);
+
+        // 오른쪽 채팅 화면
+        JPanel chat = new JPanel(new BorderLayout(8, 8));
+        chat.setBackground(PANEL);
+        chat.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+
+        JLabel chatTitle = new JLabel("대기실 채팅");
+        chatTitle.setForeground(TITLE);
+        chatTitle.setFont(new Font("맑은 고딕", Font.BOLD, 18));
+
         chatArea = new JTextArea();
         chatArea.setEditable(false);
-        chatArea.setFont(new Font("맑은 고딕", Font.PLAIN, 15));
         chatArea.setLineWrap(true);
-
-        panel.add(new JScrollPane(chatArea), BorderLayout.CENTER);
-
-        // 접속자 목록
-        userModel = new DefaultListModel<>();
-        JList<String> userList = new JList<>(userModel);
-
-        JPanel userPanel = new JPanel(new BorderLayout());
-        userPanel.add(new JLabel("접속자 목록", SwingConstants.CENTER), BorderLayout.NORTH);
-        userPanel.add(new JScrollPane(userList), BorderLayout.CENTER);
-        userPanel.setPreferredSize(new Dimension(140, 0));
-
-        panel.add(userPanel, BorderLayout.EAST);
-
-        // 메시지 입력 영역
-        JPanel bottom = new JPanel(new BorderLayout(5, 5));
+        chatArea.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
+        chatArea.setBackground(new Color(45, 52, 64));
+        chatArea.setForeground(Color.WHITE);
 
         inputField = new JTextField();
-        JButton sendButton = new JButton("전송");
+        JButton sendButton = button("전송");
 
-        bottom.add(inputField, BorderLayout.CENTER);
-        bottom.add(sendButton, BorderLayout.EAST);
+        JPanel input = new JPanel(new BorderLayout(5, 5));
+        input.setBackground(PANEL);
+        input.add(inputField, BorderLayout.CENTER);
+        input.add(sendButton, BorderLayout.EAST);
 
-        panel.add(bottom, BorderLayout.SOUTH);
+        chat.add(chatTitle, BorderLayout.NORTH);
+        chat.add(new JScrollPane(chatArea), BorderLayout.CENTER);
+        chat.add(input, BorderLayout.SOUTH);
 
-        // 전송 버튼과 Enter 키 이벤트
+        JPanel center = new JPanel(new GridLayout(1, 2, 12, 0));
+        center.setBackground(BG);
+        center.add(rooms);
+        center.add(chat);
+        main.add(center, BorderLayout.CENTER);
+
+        // 하단 방 상태와 나가기 버튼
+        JPanel bottom = new JPanel(new BorderLayout());
+        bottom.setBackground(BG);
+
+        statusLabel = new JLabel("현재 상태: 대기실");
+        statusLabel.setForeground(Color.WHITE);
+
+        leaveButton = button("방 나가기");
+        leaveButton.setEnabled(false);
+
+        bottom.add(statusLabel, BorderLayout.WEST);
+        bottom.add(leaveButton, BorderLayout.EAST);
+        main.add(bottom, BorderLayout.SOUTH);
+
+        // 버튼 이벤트 연결
+        createButton.addActionListener(e -> showCreateDialog());
+        joinButton.addActionListener(e -> joinRoom());
+        leaveButton.addActionListener(e -> out.println(Protocol.LEAVE));
         sendButton.addActionListener(e -> sendMessage());
         inputField.addActionListener(e -> sendMessage());
 
-        setContentPane(panel);
+        setContentPane(main);
         revalidate();
         repaint();
-
-        inputField.requestFocusInWindow();
     }
 
-    // 입력한 메시지를 서버로 전송한다.
+    // 방 생성 창
+    private void showCreateDialog() {
+        JTextField name = new JTextField();
+        JComboBox<String> capacity = new JComboBox<>(
+                new String[]{"2명", "4명", "8명"});
+
+        JPanel panel = new JPanel(new GridLayout(0, 1, 5, 5));
+        panel.add(new JLabel("방 이름"));
+        panel.add(name);
+        panel.add(new JLabel("최대 인원"));
+        panel.add(capacity);
+
+        int result = JOptionPane.showConfirmDialog(
+                this, panel, "방 만들기", JOptionPane.OK_CANCEL_OPTION);
+
+        if (result != JOptionPane.OK_OPTION) return;
+
+        String roomName = name.getText().trim();
+
+        if (roomName.isEmpty() || roomName.contains("|")
+                || roomName.contains(",") || roomName.contains(";")) {
+            JOptionPane.showMessageDialog(this,
+                    "방 이름을 입력해주세요. | , ; 문자는 사용할 수 없습니다.");
+            return;
+        }
+
+        int max = Integer.parseInt(
+                ((String) capacity.getSelectedItem()).replace("명", ""));
+
+        out.println(Protocol.CREATE + "|" + roomName + "|" + max);
+    }
+
+    // 선택한 방에 참가
+    private void joinRoom() {
+        RoomItem selected = roomList.getSelectedValue();
+
+        if (selected == null) {
+            JOptionPane.showMessageDialog(this, "참가할 방을 선택해주세요.");
+        } else if (roomId == -1) {
+            out.println(Protocol.JOIN + "|" + selected.id);
+        }
+    }
+
+    // 채팅 메시지 전송
     private void sendMessage() {
-
         String message = inputField.getText().trim();
-
         if (message.isEmpty()) return;
 
         if (message.equals("/quit")) {
@@ -207,59 +346,23 @@ public class Client extends JFrame {
             return;
         }
 
-        out.println(Protocol.CHAT + "|" + message);
+        String command = roomId == -1 ? Protocol.CHAT : Protocol.ROOM_CHAT;
+        out.println(command + "|" + message);
         inputField.setText("");
     }
 
-    // 서버에서 메시지를 계속 수신하는 스레드
+    // 서버 메시지를 별도 스레드에서 수신
     private void receiveMessages() {
-
         Thread receiver = new Thread(() -> {
             try {
                 String message;
-
                 while ((message = in.readLine()) != null) {
-
-                    String received = message;
-
-                    // Swing 화면 변경은 이벤트 처리 스레드에서 실행
-                    SwingUtilities.invokeLater(() -> {
-
-                        // 접속자 목록 갱신
-                        if (received.startsWith(Protocol.USER_LIST + "|")) {
-
-                            userModel.clear();
-                            String list = received.split("\\|", 2)[1];
-
-                            if (!list.isEmpty()) {
-                                for (String user : list.split(",")) {
-                                    userModel.addElement(user);
-                                }
-                            }
-                        }
-
-                        // 채팅 메시지 출력
-                        else if (received.startsWith(Protocol.CHAT + "|")) {
-
-                            String[] parts = received.split("\\|", 3);
-
-                            if (parts.length == 3) {
-                                chatArea.append(
-                                        "[" + parts[1] + "] " + parts[2] + "\n");
-
-                                chatArea.setCaretPosition(
-                                        chatArea.getDocument().getLength());
-                            }
-                        }
-                    });
+                    final String received = message;
+                    SwingUtilities.invokeLater(() -> processMessage(received));
                 }
-
-            } catch (Exception e) {
-                SwingUtilities.invokeLater(() -> {
-                    if (chatArea != null && isDisplayable()) {
-                        chatArea.append("\n서버 연결이 종료되었습니다.\n");
-                    }
-                });
+            } catch (IOException e) {
+                SwingUtilities.invokeLater(() ->
+                        appendChat("서버 연결이 종료되었습니다."));
             }
         });
 
@@ -267,27 +370,124 @@ public class Client extends JFrame {
         receiver.start();
     }
 
-    // 서버 연결을 종료한다.
-    private void closeConnection() {
+    // 서버 명령에 따라 화면 갱신
+    private void processMessage(String message) {
+        String[] p = message.split("\\|", 3);
+        String command = p[0];
 
-        try {
-            if (out != null) out.println(Protocol.QUIT);
-            if (socket != null && !socket.isClosed()) socket.close();
-        } catch (Exception e) {
-            System.out.println("연결 종료 오류: " + e.getMessage());
+        switch (command) {
+            case Protocol.USER_LIST:
+                int count = p.length > 1 && !p[1].isEmpty()
+                        ? p[1].split(",").length : 0;
+                userLabel.setText("접속자: " + count + "명");
+                break;
+
+            case Protocol.ROOM_LIST:
+                roomModel.clear();
+
+                if (p.length > 1 && !p[1].isEmpty()) {
+                    for (String data : p[1].split(";")) {
+                        String[] r = data.split(",", 5);
+
+                        if (r.length == 5) {
+                            try {
+                                roomModel.addElement(new RoomItem(
+                                        Integer.parseInt(r[0]), r[1],
+                                        Integer.parseInt(r[2]),
+                                        Integer.parseInt(r[3]), r[4]));
+                            } catch (NumberFormatException ignored) {}
+                        }
+                    }
+                }
+                break;
+
+            case Protocol.CHAT:
+            case Protocol.ROOM_CHAT:
+                if (p.length == 3) appendChat("[" + p[1] + "] " + p[2]);
+                break;
+
+            case Protocol.ROOM_ENTER:
+                if (p.length == 3) {
+                    roomId = Integer.parseInt(p[1]);
+                    statusLabel.setText("현재 방: " + p[2]);
+                    leaveButton.setEnabled(true);
+                    joinButton.setEnabled(false);
+                    appendChat(p[2] + " 방에 입장했습니다.");
+                }
+                break;
+
+            case Protocol.ROOM_LEFT:
+                roomId = -1;
+                statusLabel.setText("현재 상태: 대기실");
+                leaveButton.setEnabled(false);
+                joinButton.setEnabled(true);
+                appendChat("방에서 나왔습니다.");
+                break;
+
+            case Protocol.ROOM_USERS:
+                if (p.length > 1) appendChat("방 참가자: " + p[1]);
+                break;
+
+            case Protocol.ERROR:
+                JOptionPane.showMessageDialog(this,
+                        p.length > 1 ? p[1] : "오류가 발생했습니다.");
+                break;
         }
     }
 
-    // 프로그램 종료
+    // 채팅창에 메시지 출력
+    private void appendChat(String message) {
+        if (chatArea == null) return;
+        chatArea.append(message + "\n");
+        chatArea.setCaretPosition(chatArea.getDocument().getLength());
+    }
+
+    // 서버 연결 종료
+    private void closeConnection() {
+        try {
+            if (out != null) out.println(Protocol.QUIT);
+            if (socket != null && !socket.isClosed()) socket.close();
+        } catch (IOException ignored) {}
+    }
+
     private void closeChat() {
         closeConnection();
         dispose();
     }
 
+    // 방 목록에 표시할 정보
+    private static class RoomItem {
+        int id, count, max;
+        String name, host;
+
+        RoomItem(int id, String name, int count, int max, String host) {
+            this.id = id;
+            this.name = name;
+            this.count = count;
+            this.max = max;
+            this.host = host;
+        }
+
+        public String toString() {
+            return "<html><b>" + name + "</b><br>방장: " + host
+                    + " &nbsp; 인원: " + count + "/" + max + "</html>";
+        }
+    }
+
     public static void main(String[] args) {
+        // macOS 기본 테마 대신 Swing 기본 테마 사용
+        try {
+            UIManager.setLookAndFeel(
+                    UIManager.getCrossPlatformLookAndFeelClassName());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
         SwingUtilities.invokeLater(Client::new);
     }
 }
+
+
 
 
 

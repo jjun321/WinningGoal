@@ -80,6 +80,8 @@ public class LobbyClient extends JFrame {
         if (msg.startsWith("ROOM_LIST|")) {
             List<RoomListPanel.RoomInfo> parsedList = parseRoomListString(msg.substring("ROOM_LIST|".length()));
             SwingUtilities.invokeLater(() -> roomListPanel.updateRoomList(parsedList));
+        } else if (msg.equals("ROOM_CLOSED")) {
+            SwingUtilities.invokeLater(this::returnToLobby);
         } else if (msg.startsWith("CREATE_SUCCESS|") || msg.startsWith("JOIN_SUCCESS|")) {
             String[] parts = msg.split("\\|");
             String roomId = parts[1];
