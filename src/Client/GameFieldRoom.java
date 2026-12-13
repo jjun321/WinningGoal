@@ -35,6 +35,7 @@ public class GameFieldRoom extends JFrame {
     private int round, selected = -1;
     private final JLabel timerLabel = new JLabel("--", SwingConstants.CENTER);
     private Timer turnTimer;
+    private Timer resultTimer;
     // 나노초 단위 종료 시각을 저장하여 타이머 호출 간격이 달라져도 남은 시간을 계산한다.
     private long deadline;
     private boolean turnStarted;
@@ -74,7 +75,11 @@ public class GameFieldRoom extends JFrame {
         timerLabel.setText("--"); timerLabel.setForeground(Color.WHITE);
     }
     // 창을 닫을 때 타이머도 정지하여 불필요한 동작을 방지한다.
-    @Override public void dispose() { stopTurnTimer(); super.dispose(); }
+    @Override public void dispose() { stopTurnTimer(); stopResultTimer(); super.dispose(); }
+
+    private void stopResultTimer() {
+        if (resultTimer != null) { resultTimer.stop(); resultTimer = null; }
+    }
 
 
     // 플레이어 정보와 콜백을 받아 경기 창을 생성한다.
@@ -133,6 +138,10 @@ public class GameFieldRoom extends JFrame {
             cards[i].setFocusable(false); cards[i].setFocusPainted(false); cards[i].addActionListener(e -> choose(index)); row.add(cards[i]);
         }
         bottom.add(row, BorderLayout.CENTER); next.addActionListener(e -> advance());
+        next.setBackground(new Color(95, 155, 220));
+        next.setForeground(Color.WHITE);
+        next.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        next.setFocusPainted(false);
         next.setFocusable(false); next.setVisible(false); bottom.add(next, BorderLayout.SOUTH); center.add(bottom, BorderLayout.SOUTH);
         root.add(center, BorderLayout.CENTER); chatPanel = new ChatPanel(networkSender); root.add(chatPanel, BorderLayout.EAST);
         setContentPane(root);
@@ -162,6 +171,7 @@ public class GameFieldRoom extends JFrame {
     private void advance() {
         if (finished) { dispose(); onGameEndCallback.run(); return; }
         if (!resultShown || nextSent) return;
+        stopResultTimer();
         nextSent=true; next.setEnabled(false); status.setText("상대방의 다음 라운드 요청 대기");
         networkSender.accept("NEXT_ROUND");
     }
@@ -192,6 +202,7 @@ public class GameFieldRoom extends JFrame {
     }
     // 새 라운드의 선택 및 결과 상태를 초기화한다. 공격자에게 먼저 선택권을 준다.
     public void onRoundStart(int round, String attackerName, String defenderName) {
+        stopResultTimer();
         stopTurnTimer(); turnStarted=false;
         this.round=round; currentAttacker=attackerName; selected=-1; resultShown=false; nextSent=false; finished=false;
         cardRow.setVisible(true); field.finalTitle=null; field.finalScore=null; updateRoles(); canSelect=myAttack; updateCards(); next.setVisible(false); revealed.setText(" ");
@@ -210,6 +221,9 @@ public class GameFieldRoom extends JFrame {
         scoreBoardPanel.recordRound(p1Name.equals(currentAttacker), goal, p1Score, p2Score);
         revealed.setText("공격 카드: "+directionLabel(attack)+"     수비 카드: "+directionLabel(defense));
         status.setText(goal?"GOAL!":"SAVED!"); next.setText("다음 라운드 (Enter)"); next.setEnabled(true); next.setVisible(true); focusGame();
+        resultTimer = new Timer(10000, e -> advance());
+        resultTimer.setRepeats(false);
+        resultTimer.start();
     }
     // 통신용 영문 방향 값을 화면용 한글 이름으로 변환한다.
     private String directionLabel(String value) { for(int i=0;i<3;i++) if(directions[i].equals(value)) return labels[i]; return value; }

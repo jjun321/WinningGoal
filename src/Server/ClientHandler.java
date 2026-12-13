@@ -16,7 +16,7 @@ public class ClientHandler extends Thread {
     private DataOutputStream dos;
     private Vector<ClientHandler> clients;      // 서버에 접속 중인 전체 클라이언트 목록
     private String nickname = "Guest";          // 테스트용 사용자 닉네임 (기본값: Guest)
-    private GameRoomSession currentRoom = null; // 현재 사용자가 입장해 있는 게임 방 세션
+    private volatile GameRoomSession currentRoom = null; // 현재 사용자가 입장해 있는 게임 방 세션
 
     public ClientHandler(Socket socket, Vector<ClientHandler> clients) {
         this.socket = socket;
@@ -96,6 +96,7 @@ public class ClientHandler extends Thread {
 
                     send(Protocol.CREATE_SUCCESS + "|" + roomId + "|" + roomName);
                     newRoom.broadcastRoomState();
+                    broadcastRoomList();
 
                 } else if (command.equals(Protocol.JOIN)) {
                     // 기존 게임 방 입장 요청 처리 (형식: JOIN_ROOM 방ID)
@@ -116,13 +117,16 @@ public class ClientHandler extends Thread {
                         this.currentRoom = targetRoom;
                         send(Protocol.JOIN_SUCCESS + "|" + targetId + "|" + targetRoom.roomName);
                         targetRoom.broadcastRoomState();
+                        broadcastRoomList();
                     }
 
                 } else if (command.equals(Protocol.LEAVE)) {
                     // 대기실 퇴장 요청 처리
                     if (currentRoom != null) {
-                        currentRoom.removePlayer(this);
+                        GameRoomSession leavingRoom = currentRoom;
                         currentRoom = null;
+                        leavingRoom.removePlayer(this);
+                        broadcastRoomList();
                     }
 
                 } else if (line.startsWith("SELECT_ORDER ")) {
@@ -138,6 +142,7 @@ public class ClientHandler extends Thread {
                         String readyData = line.substring(6).trim();
                         if (readyData.contains("|")) {
                             String[] parts = readyData.split("\\|", 2);
+
                             boolean ready = Boolean.parseBoolean(parts[0].trim());
                             String order = parts[1].trim();
                             currentRoom.setReady(this, ready, order);
@@ -149,6 +154,11 @@ public class ClientHandler extends Thread {
                     if (currentRoom != null) {
                         String choice = line.substring("SELECT_CARD|".length()).trim();
                         currentRoom.submitChoice(this, choice);
+                    }
+
+                } else if (command.equals("NEXT_ROUND")) {
+                    if (currentRoom != null) {
+                        currentRoom.requestNextRound(this);
                     }
 
                 } else if (command.equals(Protocol.CHAT)) {
@@ -179,7 +189,10 @@ public class ClientHandler extends Thread {
         } finally {
             // 연결 종료 시 자원 정리: 방에 들어가 있었다면 퇴장 처리 후 소켓과 클라이언트 목록에서 제거
             if (currentRoom != null) {
-                currentRoom.removePlayer(this);
+                GameRoomSession leavingRoom = currentRoom;
+                currentRoom = null;
+                leavingRoom.removePlayer(this);
+                broadcastRoomList();
             }
             try { socket.close(); } catch (IOException ignored) {}
             clients.remove(this);
@@ -189,5 +202,19 @@ public class ClientHandler extends Thread {
     // 오류 응답을 ERROR|메시지 형식으로 전송
     private void sendError(String message) {
         send(Protocol.ERROR + "|" + message);
+    }
+
+    private void broadcastRoomList() {
+        String roomList = GameServer.getRoomListString();
+        for (ClientHandler client : clients) {
+            client.send(roomList);
+        }
+    }
+
+    void closeRoom(GameRoomSession room) {
+        if (currentRoom == room) {
+            currentRoom = null;
+            send(Protocol.ROOM_CLOSED);
+        }
     }
 }

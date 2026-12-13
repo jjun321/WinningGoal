@@ -36,7 +36,7 @@ public class GameRoom extends JFrame {
         this.networkSender = networkSender;
         this.onExitCallback = onExitCallback;
 
-        setTitle("3. 게임 대기실 - " + userName);
+        setTitle("게임 대기실 - " + userName);
         setSize(920, 660);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -146,7 +146,7 @@ public class GameRoom extends JFrame {
 
         readyBtn.addActionListener(e -> toggleReady());
         exitBtn.addActionListener(e -> {
-            networkSender.accept("LEAVE_ROOM");
+            networkSender.accept(Protocol.LEAVE);
             onExitCallback.run();
         });
 

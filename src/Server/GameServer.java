@@ -59,6 +59,7 @@ public class GameServer {
         public String roomName;
         public ClientHandler p1;
         public ClientHandler p2;
+        private final ClientHandler host;
 
         public String p1Order = "선공";
         public String p2Order = "후공";
@@ -72,12 +73,15 @@ public class GameServer {
         private ClientHandler attacker;
         private String attackChoice, defenseChoice;
         private boolean awaitingDefender;
+        private boolean awaitingNextRound;
+        private boolean p1ReadyForNext, p2ReadyForNext;
 
         // 방 정보와 생성자를 설정함
         public GameRoomSession(String roomId, String roomName, ClientHandler creator) {
             this.roomId = roomId;
             this.roomName = roomName;
             this.p1 = creator;
+            this.host = creator;
         }
 
         // 방 정원이 찼는지 확인함
@@ -106,6 +110,21 @@ public class GameServer {
 
         // 플레이어를 제거하고 방 상태를 초기화한 뒤 변경 내용 전송함
         public synchronized void removePlayer(ClientHandler player) {
+            if (player == host) {
+                rooms.remove(roomId, this);
+                ClientHandler remainingPlayer = p1 == player ? p2 : p1;
+                p1 = null;
+                p2 = null;
+                p1Ready = false;
+                p2Ready = false;
+                inGame = false;
+                if (remainingPlayer != null) {
+                    remainingPlayer.closeRoom(this);
+                }
+                System.out.println("방 삭제 [" + roomId + "] " + roomName);
+                return;
+            }
+
             if (p1 == player) {
                 p1 = p2;
                 p1Order = "선공";
@@ -184,6 +203,8 @@ public class GameServer {
             inGame = true;
             round = p1Score = p2Score = 0;
             suddenDeath = false;
+            awaitingNextRound = false;
+            p1ReadyForNext = p2ReadyForNext = false;
             attackChoice = defenseChoice = null;
             String firstAttacker = p1Order.equals("선공") ? p1.getNickname() : p2.getNickname();
 
@@ -251,7 +272,6 @@ public class GameServer {
                     p1ScoreBeforePair = p1Score;
                     p2ScoreBeforePair = p2Score;
                 }
-                nextRound();
             }
             // 10라운드까지 진행한 뒤 점수를 비교해 승부가 나면 종료
                  else if (round >= 10) {
@@ -259,11 +279,21 @@ public class GameServer {
                     // 10라운드까지 동점이라 서든데스 기준 점수를 저장하고 다음 라운드를 시작                  suddenDeath = true;
                     p1ScoreBeforePair = p1Score;
                     p2ScoreBeforePair = p2Score;
-                    nextRound();
                 } else {
                     endGame();
+                    return;
                 }
-            } else {
+            }
+            awaitingNextRound = true;
+            p1ReadyForNext = p2ReadyForNext = false;
+        }
+
+        public synchronized void requestNextRound(ClientHandler player) {
+            if (!inGame || !awaitingNextRound || (player != p1 && player != p2)) return;
+            if (player == p1) p1ReadyForNext = true;
+            else p2ReadyForNext = true;
+            if (p1ReadyForNext && p2ReadyForNext) {
+                awaitingNextRound = false;
                 nextRound();
             }
         }
