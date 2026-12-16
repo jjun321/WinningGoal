@@ -48,6 +48,7 @@ public class LobbyClient extends JFrame {
 
         // 3. 로비 최초 진입 시 방 목록 1회 요청
         roomListPanel.requestRoomList();
+        SoundManager.play("Field.wav");
     }
 
     private void connectToServer() {
@@ -125,6 +126,7 @@ public class LobbyClient extends JFrame {
             gameRoom = null;
         }
         setVisible(true); // 로비 창 다시 보이기
+        SoundManager.play("Field.wav");
         roomListPanel.requestRoomList(); // 복귀 시 방 목록 1회 갱신
     }
 

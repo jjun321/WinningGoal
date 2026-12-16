@@ -43,6 +43,7 @@ public class GameRoom extends JFrame {
 
         initUI();
         setVisible(true);
+        SoundManager.play("Field.wav");
     }
 
     private void initUI() {
@@ -245,6 +246,7 @@ public class GameRoom extends JFrame {
         firstOrderBtn.setEnabled(true);
         secondOrderBtn.setEnabled(true);
         setVisible(true);
+        SoundManager.play("Field.wav");
     }
 
     // 서버 메시지 수신 및 분기 처리

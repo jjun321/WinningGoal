@@ -36,6 +36,8 @@ public class GameFieldRoom extends JFrame {
     private final JLabel timerLabel = new JLabel("--", SwingConstants.CENTER);
     private Timer turnTimer;
     private Timer resultTimer;
+    private String pendingGameOver;
+    private boolean resultHold;
     // 나노초 단위 종료 시각을 저장하여 타이머 호출 간격이 달라져도 남은 시간을 계산한다.
     private long deadline;
     private boolean turnStarted;
@@ -48,13 +50,13 @@ public class GameFieldRoom extends JFrame {
         });
     }
 
-    // 현재 선택권을 가진 클라이언트만 5초 후 자동 선택한다.
+    // 현재 선택권을 가진 클라이언트만 10초 후 자동 선택한다.
     private void startTurnTimer() {
         if (turnStarted || finished || resultShown) return;
         turnStarted = true;
-        // 현재 시각에 5초를 더해 선택 제한 시간을 설정한다.
-        deadline = System.nanoTime() + 5_000_000_000L;
-        timerLabel.setText("5초"); timerLabel.setForeground(Color.WHITE);
+        // 현재 시각에 10초를 더해 선택 제한 시간을 설정한다.
+        deadline = System.nanoTime() + 10_000_000_000L;
+        timerLabel.setText("10초"); timerLabel.setForeground(Color.WHITE);
         // 100ms마다 남은 시간을 확인하고 2초 이하이면 빨간색으로 표시한다.
         turnTimer = new Timer(100, e -> {
             int remaining = (int)Math.max(0, Math.ceil((deadline-System.nanoTime())/1_000_000_000.0));
@@ -75,7 +77,7 @@ public class GameFieldRoom extends JFrame {
         timerLabel.setText("--"); timerLabel.setForeground(Color.WHITE);
     }
     // 창을 닫을 때 타이머도 정지하여 불필요한 동작을 방지한다.
-    @Override public void dispose() { stopTurnTimer(); stopResultTimer(); super.dispose(); }
+    @Override public void dispose() { stopTurnTimer(); stopResultTimer(); SoundManager.stop("background.wav"); super.dispose(); }
 
     private void stopResultTimer() {
         if (resultTimer != null) { resultTimer.stop(); resultTimer = null; }
@@ -91,7 +93,7 @@ public class GameFieldRoom extends JFrame {
         setTitle("WINNING GOAL - " + userName);
         setSize(1200, 750); setMinimumSize(new Dimension(1000, 650));
         setLocationRelativeTo(null); setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        buildGUI(); updateRoles(); updateCards(); setVisible(true);
+        buildGUI(); updateRoles(); updateCards(); setVisible(true); SoundManager.play("background.wav");
     }
 
     // 상단 점수판과 타이머, 왼쪽 플레이어 정보, 중앙 경기장과 카드, 오른쪽 채팅창을 배치한다.
@@ -170,7 +172,7 @@ public class GameFieldRoom extends JFrame {
     // 경기 종료 시 대기실로 복귀하고, 일반 결과 화면에서는 NEXT_ROUND를 한 번만 전송한다.
     private void advance() {
         if (finished) { dispose(); onGameEndCallback.run(); return; }
-        if (!resultShown || nextSent) return;
+        if (!resultShown || nextSent || resultHold) return;
         stopResultTimer();
         nextSent=true; next.setEnabled(false); status.setText("상대방의 다음 라운드 요청 대기");
         networkSender.accept("NEXT_ROUND");
@@ -203,6 +205,7 @@ public class GameFieldRoom extends JFrame {
     // 새 라운드의 선택 및 결과 상태를 초기화한다. 공격자에게 먼저 선택권을 준다.
     public void onRoundStart(int round, String attackerName, String defenderName) {
         stopResultTimer();
+        resultHold=false; pendingGameOver=null;
         stopTurnTimer(); turnStarted=false;
         this.round=round; currentAttacker=attackerName; selected=-1; resultShown=false; nextSent=false; finished=false;
         cardRow.setVisible(true); field.finalTitle=null; field.finalScore=null; updateRoles(); canSelect=myAttack; updateCards(); next.setVisible(false); revealed.setText(" ");
@@ -214,14 +217,22 @@ public class GameFieldRoom extends JFrame {
     public void onRoundResult(String attack, String defense, String result, int p1Score, int p2Score) {
         if (resultShown || finished) return;
         stopTurnTimer(); canSelect=false; resultShown=true; updateCards();
-        boolean goal="GOAL".equals(result);
-        String a=attack.toLowerCase(Locale.ROOT), d=defense.toLowerCase(Locale.ROOT);
+        boolean goal="GOAL".equalsIgnoreCase(result.trim());
+        String a=attack.trim().toLowerCase(Locale.ROOT), d=defense.trim().toLowerCase(Locale.ROOT);
         // 득점이면 공격·수비 방향 조합 이미지, 선방이면 해당 방향의 선방 이미지를 사용한다.
         field.load(goal?"goal_"+a+"_"+d:"save_"+a);
         scoreBoardPanel.recordRound(p1Name.equals(currentAttacker), goal, p1Score, p2Score);
         revealed.setText("공격 카드: "+directionLabel(attack)+"     수비 카드: "+directionLabel(defense));
-        status.setText(goal?"GOAL!":"SAVED!"); next.setText("다음 라운드 (Enter)"); next.setEnabled(true); next.setVisible(true); focusGame();
-        resultTimer = new Timer(10000, e -> advance());
+        status.setText(goal?"GOAL!":"SAVED!"); next.setText("다음 라운드 (Enter)"); next.setEnabled(false); next.setVisible(true); focusGame();
+        // 결과를 최소 1.5초 보여 준 뒤 양쪽의 다음 라운드 요청을 보낸다.
+        resultHold=true;
+        resultTimer = new Timer(1500, e -> {
+            resultHold=false;
+            if (pendingGameOver != null) {
+                String message=pendingGameOver; pendingGameOver=null;
+                handleServerMessage(message);
+            } else advance();
+        });
         resultTimer.setRepeats(false);
         resultTimer.start();
     }
@@ -245,6 +256,9 @@ public class GameFieldRoom extends JFrame {
                 case "ROUND_RESULT": if(p.length>=6) onRoundResult(p[1],p[2],p[3],Integer.parseInt(p[4]),Integer.parseInt(p[5])); break;
                 // 서버가 보낸 승자와 최종 점수를 기준으로 경기 종료 화면을 구성한다.
                 case "GAME_OVER": if(p.length>=4) {
+                    // 서버 판정은 즉시 수신하되 마지막 슈팅 이미지를 먼저 표시한다.
+                    if (resultHold) { pendingGameOver=msg; break; }
+                    stopResultTimer();
                     stopTurnTimer(); finished=true; canSelect=false; updateCards(); scoreBoardPanel.setScores(Integer.parseInt(p[2]),Integer.parseInt(p[3]));
                     boolean draw = "DRAW".equals(p[1]);
                     boolean win = userName.equals(p[1]);
