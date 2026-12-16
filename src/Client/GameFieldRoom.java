@@ -223,7 +223,10 @@ public class GameFieldRoom extends JFrame {
         field.load(goal?"goal_"+a+"_"+d:"save_"+a);
         scoreBoardPanel.recordRound(p1Name.equals(currentAttacker), goal, p1Score, p2Score);
         revealed.setText("공격 카드: "+directionLabel(attack)+"     수비 카드: "+directionLabel(defense));
-        status.setText(goal?"GOAL!":"SAVED!"); next.setText("다음 라운드 (Enter)"); next.setEnabled(false); next.setVisible(true); focusGame();
+        status.setText(goal?"GOAL!":"SAVED!");
+        next.setEnabled(false);
+        next.setVisible(false);
+        focusGame();
         // 결과를 최소 1.5초 보여 준 뒤 양쪽의 다음 라운드 요청을 보낸다.
         resultHold=true;
         resultTimer = new Timer(1500, e -> {
