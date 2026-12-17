@@ -276,7 +276,8 @@ public class GameServer {
             // 10라운드까지 진행한 뒤 점수를 비교해 승부가 나면 종료
                  else if (round >= 10) {
                 if (p1Score == p2Score) {
-                    // 10라운드까지 동점이라 서든데스 기준 점수를 저장하고 다음 라운드를 시작                  suddenDeath = true;
+                    // 10라운드까지 동점이라 서든데스 기준 점수를 저장하고 다음 라운드를 시작
+                    suddenDeath = true;
                     p1ScoreBeforePair = p1Score;
                     p2ScoreBeforePair = p2Score;
                 } else {
