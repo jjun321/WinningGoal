@@ -68,6 +68,7 @@ public class LobbyClient extends JFrame {
             while (receiveThread == Thread.currentThread()) {
                 try {
                     String msg = in.readUTF(); // 문자열 수신
+                    System.out.println("from server: " + msg);
                     handleServerData(msg);
                 } catch (IOException e) {
                     System.err.println("서버 수신 종료> " + e.getMessage());
