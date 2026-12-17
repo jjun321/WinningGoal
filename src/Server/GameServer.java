@@ -299,7 +299,7 @@ public class GameServer {
             }
         }
         private void endGame() {
-            String winner = p1Score == p2Score ? "DRAW" : p1Score > p2Score ? p1.getNickname() : p2.getNickname();
+            String winner = p1Score > p2Score ? p1.getNickname() : p2.getNickname();
             String message = "GAME_OVER|" + winner + "|" + p1Score + "|" + p2Score;
             p1.send(message);
             p2.send(message);
