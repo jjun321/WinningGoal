@@ -222,7 +222,6 @@ public class GameFieldRoom extends JFrame {
         // 득점이면 공격·수비 방향 조합 이미지, 선방이면 해당 방향의 선방 이미지를 사용한다.
         field.load(goal?"goal_"+a+"_"+d:"save_"+a);
         scoreBoardPanel.recordRound(p1Name.equals(currentAttacker), goal, p1Score, p2Score);
-        revealed.setText("공격 카드: "+directionLabel(attack)+"     수비 카드: "+directionLabel(defense));
         status.setText(goal?"GOAL!":"SAVED!");
         next.setEnabled(false);
         next.setVisible(false);
