@@ -13,7 +13,7 @@ public class ChatPanel extends JPanel {
         this.networkSender = networkSender != null ? networkSender : message -> { };
         setLayout(new BorderLayout(0, 10));
         setBackground(new Color(18, 20, 24));
-        setPreferredSize(new Dimension(280, 580));
+        setPreferredSize(new Dimension(200, 580));
         setBorder(BorderFactory.createCompoundBorder(
                 new javax.swing.border.LineBorder(new Color(70, 75, 85), 1, true),
                 BorderFactory.createEmptyBorder(15, 12, 12, 12)
@@ -62,6 +62,14 @@ public class ChatPanel extends JPanel {
         if (!message.isEmpty()) {
             networkSender.accept("CHAT|" + message);
             chatInput.setText("");
+
+            // 채팅 전송 후 키보드 포커스를 게임 화면으로 이동
+            JRootPane root = SwingUtilities.getRootPane(this);
+            if (root != null &&
+                SwingUtilities.getWindowAncestor(this) instanceof GameFieldRoom) {
+                root.setFocusable(true);
+                SwingUtilities.invokeLater(() -> root.requestFocusInWindow());
+            }
         }
     }
 

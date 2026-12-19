@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class LobbyClient extends JFrame {
+    // 방 목록 및 서버 연결에 필요한 변수
     private RoomListPanel roomListPanel;
     private Socket socket = null;
     private DataOutputStream out = null;
@@ -32,7 +33,7 @@ public class LobbyClient extends JFrame {
         this.portNumber = portNumber;
 
         setTitle("로비 클라이언트 - " + userName);
-        setSize(1360, 720);
+        setSize(1000, 720); // 로비 창 전체 크기
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -51,6 +52,7 @@ public class LobbyClient extends JFrame {
         SoundManager.play("Field.wav");
     }
 
+    // 서버에 소켓을 연결하고 송수신 스트림을 생성한다.
     private void connectToServer() {
         try {
             socket = new Socket(ipAddress, portNumber);
@@ -62,6 +64,7 @@ public class LobbyClient extends JFrame {
         }
     }
 
+    // 별도 스레드에서 서버 메시지를 지속적으로 수신한다.
     private class ReceiveThread extends Thread {
         @Override
         public void run() {
@@ -78,6 +81,7 @@ public class LobbyClient extends JFrame {
         }
     }
 
+    // 서버 메시지 종류에 따라 화면 갱신 또는 게임 방 전환을 처리한다.
     private void handleServerData(String msg) {
         if (msg.startsWith("ROOM_LIST|")) {
             List<RoomListPanel.RoomInfo> parsedList = parseRoomListString(msg.substring("ROOM_LIST|".length()));
@@ -131,6 +135,7 @@ public class LobbyClient extends JFrame {
         roomListPanel.requestRoomList(); // 복귀 시 방 목록 1회 갱신
     }
 
+    // 서버에서 받은 방 목록 문자열을 RoomInfo 객체 목록으로 변환한다.
     private List<RoomListPanel.RoomInfo> parseRoomListString(String payload) {
         List<RoomListPanel.RoomInfo> list = new ArrayList<>();
         if (payload == null || payload.trim().isEmpty()) {
@@ -152,10 +157,12 @@ public class LobbyClient extends JFrame {
         return list;
     }
 
+    // 서버에 로그인 메시지를 전송한다.
     private void sendUserID() {
         send("LOGIN|" + userName);
     }
 
+    // 여러 스레드의 메시지 전송이 겹치지 않도록 동기화한다.
     private synchronized void send(String msg) {
         try {
             if (out != null) {
@@ -167,6 +174,7 @@ public class LobbyClient extends JFrame {
         }
     }
 
+    // 로비 화면과 방 생성 및 입장 이벤트를 구성한다.
     private void buildLobbyUI() {
         roomListPanel = new RoomListPanel();
 
@@ -184,20 +192,25 @@ public class LobbyClient extends JFrame {
             }
         });
 
-        JPanel content = new JPanel(new GridLayout(1, 2, 12, 0));
+        JPanel content = new JPanel(new BorderLayout(12, 0));
         content.setBackground(new Color(24, 27, 34));
         content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        content.add(roomListPanel);
-        content.add(createLobbyChatPanel());
+        // 방 목록은 남은 공간을 사용하고 채팅창은 오른쪽에 배치한다.
+        content.add(roomListPanel, BorderLayout.CENTER);
+        ChatPanel chat = createLobbyChatPanel();
+        chat.setPreferredSize(new Dimension(280, 580)); // 채팅창 가로 크기
+        content.add(chat, BorderLayout.EAST);
         add(content);
         setVisible(true);
     }
 
+    // 로비 채팅 패널을 생성하고 서버 전송 기능을 연결한다.
     private ChatPanel createLobbyChatPanel() {
         lobbyChatPanel = new ChatPanel(this::send);
         return lobbyChatPanel;
     }
 
+    // 수신한 채팅 메시지를 로비 채팅창에 전달한다.
     private void handleLobbyChatMessage(String message) {
         String[] parts = message.split("\\|", 3);
         if (parts.length == 3 && parts[0].equals("CHAT")) {
@@ -226,6 +239,7 @@ public class LobbyClient extends JFrame {
         private NetworkSender networkSender;
         private OnRoomActionListener roomActionListener;
 
+        // 방 목록 테이블과 하단 버튼을 구성한다.
         public RoomListPanel() {
             setLayout(new BorderLayout());
             setBackground(new Color(24, 27, 34));
@@ -312,6 +326,7 @@ public class LobbyClient extends JFrame {
             this.roomActionListener = listener;
         }
 
+        // 방 이름을 입력받아 방 생성을 요청한다.
         private void showCreateRoomDialog() {
             JPanel panel = new JPanel(new GridLayout(1, 2, 5, 5));
             JTextField roomNameField = new JTextField(15);
@@ -335,6 +350,7 @@ public class LobbyClient extends JFrame {
             }
         }
 
+        // 선택된 방의 ID를 사용해 입장을 요청한다.
         private void joinSelectedRoom() {
             if (rooms.isEmpty()) return;
 
@@ -355,12 +371,14 @@ public class LobbyClient extends JFrame {
             }
         }
 
+        // 서버에 최신 방 목록을 요청한다.
         public void requestRoomList() {
             if (networkSender != null) {
                 networkSender.send("ROOM_LIST_REQUEST|");
             }
         }
 
+        // 방 목록을 갱신하고 기존 선택 상태를 가능한 한 유지한다.
         public void updateRoomList(List<RoomInfo> newRooms) {
             String selectedRoomId = null;
             int prevRow = roomTable.getSelectedRow();
@@ -397,6 +415,7 @@ public class LobbyClient extends JFrame {
             }
         }
 
+        // 방 이름, 인원 및 게임 진행 상태를 저장하는 객체
         public static class RoomInfo {
             public String roomId;
             public String roomName;
